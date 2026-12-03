@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agrobiolquim — Facturación y Plantulación</title>
+  <meta name="description" content="Clientes, productos, ventas de plantas y recibos de anticipo para Colombia y Ecuador.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B4A2C">
+  <link rel="icon" href="../assets/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="saltar" href="#main">Ir al contenido</a>
+  <div id="banda-demo" class="banda-demo" hidden>
+    <strong>VISTA DE DEMOSTRACIÓN</strong> — los datos son ficticios y se guardan aparte; no afectan sus ventas reales.
+    <button type="button" class="btn chico" id="salir-demo">Salir de la demostración</button>
+  </div>
+
+  <header class="cab">
+    <button type="button" class="btn-icono menu-btn" id="menu-btn" aria-label="Abrir menú" aria-expanded="false" aria-controls="nav">☰</button>
+    <a href="#/" class="cab-marca">
+      <img src="img/logo-ui.png" alt="" width="40" height="40">
+      <span><b>AGROBIOLQUIM</b><small>Facturación y Plantulación</small></span>
+    </a>
+    <span id="modo" class="chip-modo"></span>
+  </header>
+
+  <div class="marco">
+    <nav id="nav" class="nav" aria-label="Menú principal">
+      <a href="#/" data-r="inicio">🏠 Inicio</a>
+      <p class="nav-grupo">Documentos</p>
+      <a href="#/nuevo/venta-CO" data-r="venta-CO">🇨🇴 Facturación Colombia</a>
+      <a href="#/nuevo/venta-EC" data-r="venta-EC">🇪🇨 Documentos de venta Ecuador</a>
+      <a href="#/nuevo/plantas" data-r="plantas">🌱 Venta de plantas</a>
+      <a href="#/nuevo/anticipo" data-r="anticipo">🧾 Recibos de anticipo</a>
+      <p class="nav-grupo">Datos</p>
+      <a href="#/clientes" data-r="clientes">👥 Clientes</a>
+      <a href="#/productos" data-r="productos">📦 Catálogo de productos</a>
+      <a href="#/historial" data-r="historial">🗂️ Historial de documentos</a>
+      <p class="nav-grupo">Ajustes</p>
+      <a href="#/configuracion" data-r="configuracion">⚙️ Configuración por país</a>
+      <a href="#/respaldos" data-r="respaldos">💾 Respaldos</a>
+      <button type="button" class="nav-demo" id="entrar-demo">👁️ Vista de demostración</button>
+      <button type="button" class="nav-demo" id="cerrar-sesion" hidden>🚪 Cerrar sesión</button>
+      <a class="nav-sitio" href="../">← Volver al sitio web</a>
+    </nav>
+    <main id="main" tabindex="-1">
+      <p class="cargando">Cargando…</p>
+    </main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="impresion" class="impresion" aria-hidden="true"></div>
+
+  <script src="vendor/jspdf.umd.min.js" defer></script>
+  <script src="vendor/jspdf.plugin.autotable.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -21,6 +21,9 @@ Sitio estático (un solo `index.html`, sin dependencias de compilación). Se pue
 - Página propia por producto en `productos/<id>/` (para Google y para compartir).
 - Catálogo descargable en `assets/catalogo-agro-biolquim.pdf`.
 
+## Facturación y plantulación
+Aplicación interna en `facturacion/` (clientes, ventas Colombia/Ecuador, venta de plantas, recibos de anticipo, PDF, historial y respaldos). Instrucciones en `facturacion/README.md`.
+
 ## Estructura
 - `assets/productos/` — imagen de cada envase (`.webp`); `assets/productos/mini/` — versión liviana para el catálogo.
 - `assets/fichas/` — fichas técnicas originales de cada producto.
