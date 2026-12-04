@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /agro-biolquim-web/facturacion/
+Disallow: /facturacion/
 Sitemap: https://raphael2393.github.io/agro-biolquim-web/sitemap.xml
