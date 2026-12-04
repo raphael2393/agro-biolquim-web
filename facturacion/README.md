@@ -21,8 +21,11 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 | Respaldos | Exportar y restaurar (combinar o reemplazar) un archivo `.json`. |
 | Vista de demostración | Datos ficticios guardados aparte; no toca ventas ni consecutivos reales. |
 
+**Código QR y lote en cada documento.** Al guardar, cada documento recibe su número consecutivo y un código QR; las facturas y documentos de venta (incluida la venta de plantas) reciben además un **número de lote** (`LT-00001`, `LT-00002`…). El número y el lote nunca se repiten y no cambian al editar. El QR abre `ver.html` con los datos del documento contenidos en el propio enlace (después de `#`, que no se envía al servidor). Por eso funciona aun en modo local, sin nube. El botón **"Abrir enlace del QR"** del visor muestra lo que verá quien lo escanee. Los recibos de anticipo tienen su consecutivo `ANT-` y QR, pero no lote.
+
 Reglas que la aplicación garantiza:
 
+- Lotes `LT-00001` en adelante, uno por documento de venta, únicos (también en la nube: índice único y asignación en el servidor). Los documentos guardados antes de esta función reciben su lote al abrir la app, en orden de creación.
 - Consecutivos desde **10000**, independientes para ventas y anticipos; un documento guardado conserva su número al editarlo; los documentos no se borran, se **anulan**.
 - Cada documento guarda una copia de los datos del emisor y del cliente; cambiar la configuración después no altera documentos ya emitidos.
 - Total = Σ (cantidad × precio − descuento) [+ IVA si aplica]; abono porcentual = total × % ÷ 100; saldo = total − abono; el abono debe ser mayor que cero y no superar el total.
@@ -78,7 +81,9 @@ Se usa [Supabase](https://supabase.com) (PostgreSQL + inicio de sesión). Pasos:
 5. Publicar. La app pedirá iniciar sesión. Para subir los datos que ya tenga en el navegador: antes de activar la nube, descargue un respaldo; después, inicie sesión y use *Restaurar → Combinar*.
 6. Copias de seguridad: los planes pagos de Supabase hacen copias diarias automáticas; además puede descargar respaldos `.json` desde la app en cualquier momento.
 
-Cómo se evitan consecutivos repetidos con varios dispositivos: el número lo asigna el servidor con la función `crear_documento`, que bloquea la fila del contador durante la transacción; además hay una restricción única `(cuenta, serie, número)`. Se probó con tres sesiones simultáneas creando 180 documentos: ningún número repetido ni salto.
+Si ya había ejecutado una versión anterior de `schema.sql`, vuelva a ejecutarlo: agrega los lotes sin borrar datos.
+
+Cómo se evitan consecutivos y lotes repetidos con varios dispositivos: el número lo asigna el servidor con la función `crear_documento`, que bloquea la fila del contador durante la transacción; además hay una restricción única `(cuenta, serie, número)`. Se probó con tres sesiones simultáneas creando 180 documentos: ningún número repetido ni salto.
 
 Limitación actual del modo nube: requiere internet (no guarda sin conexión).
 

@@ -1,10 +1,11 @@
 /* Facturación Agrobiolquim — service worker.
    Primero internet (para recibir siempre la última versión); sin conexión usa la copia guardada. */
-const VERSION = 'agb-fact-v1';
+const VERSION = 'agb-fact-v2';
 const PRECACHE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/config.js', 'js/store.js', 'js/util.js', 'js/calc.js', 'js/defaults.js', 'js/ui.js',
   'js/layout.js', 'js/barcode.js', 'js/render-html.js', 'js/render-pdf.js',
+  'js/qr.js', 'js/ver.js', 'ver.html', 'vendor/qrcode.mjs',
   'js/views/editor.js', 'js/views/listas.js', 'js/views/historial.js', 'js/views/config.js',
   'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',
   'img/logo-ui.png', 'img/logo-doc.jpg',

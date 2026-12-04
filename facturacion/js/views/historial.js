@@ -2,9 +2,12 @@
 import { $, $$, aviso, confirmar } from '../ui.js';
 import { esc, dinero, fecha, normalizar, soloDigitos } from '../util.js';
 import { PAISES, nombreClase } from '../defaults.js';
-import { construirModelo, numeroDoc, tituloDoc } from '../layout.js';
+import { numeroDoc, tituloDoc } from '../layout.js';
+import { modeloCompleto } from '../qr.js';
 import { renderHTML } from '../render-html.js';
 import { descargarPDF, pdfBlob } from '../render-pdf.js';
+
+const numeroLoteSimple = (l) => (/^LT-(\d+)$/.exec(l || '') || [])[1] * 1 || null;
 
 export function filtrarDocumentos(docs, f) {
   const q = normalizar(f.q);
@@ -24,7 +27,9 @@ export function filtrarDocumentos(docs, f) {
       (qd && soloDigitos(d.cliente?.numId).includes(qd)) ||
       String(d.numero).includes(q) ||
       normalizar(numeroDoc(d)).includes(q) ||
-      normalizar(d.referenciaPedido).includes(q)
+      normalizar(d.referenciaPedido).includes(q) ||
+      normalizar(d.lote).includes(q) ||
+      (/^\d+$/.test(q) && String(numeroLoteSimple(d.lote)) === String(Number(q)))
     );
   });
 }
@@ -52,7 +57,7 @@ export async function vistaHistorial(ctx) {
   $('#main').innerHTML = `<section class="panel">
     <div class="titulo-fila"><h1>Historial de documentos</h1></div>
     <form id="filtros" class="filtros">
-      <label class="buscador ancho"><span class="sr">Buscar</span><input type="search" name="q" value="${esc(f.q || '')}" placeholder="Cliente, identificación o número (10000, ANT-10000)…" autocomplete="off"></label>
+      <label class="buscador ancho"><span class="sr">Buscar</span><input type="search" name="q" value="${esc(f.q || '')}" placeholder="Cliente, identificación, número (10000, ANT-10000) o lote (LT-00001)…" autocomplete="off"></label>
       <label><span>Tipo</span><select name="tipo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${f.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label><span>País</span><select name="pais"><option value="">Todos</option>${Object.entries(PAISES).map(([k, v]) => `<option value="${k}" ${f.pais === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label><span>Moneda</span><select name="moneda"><option value="">Todas</option><option ${f.moneda === 'COP' ? 'selected' : ''}>COP</option><option ${f.moneda === 'USD' ? 'selected' : ''}>USD</option></select></label>
@@ -78,12 +83,13 @@ export async function vistaHistorial(ctx) {
       )
       .join('');
     $('#lista-docs').innerHTML = vis.length
-      ? `<div class="tabla-wrap"><table class="tabla historial"><thead><tr><th>Número</th><th>Tipo</th><th>Fecha</th><th>Cliente</th><th>País</th><th>Moneda</th><th class="a-r">Total</th><th class="a-r">Abono</th><th class="a-r">Saldo</th><th></th></tr></thead><tbody>
+      ? `<div class="tabla-wrap"><table class="tabla historial"><thead><tr><th>Número</th><th>Lote</th><th>Tipo</th><th>Fecha</th><th>Cliente</th><th>País</th><th>Moneda</th><th class="a-r">Total</th><th class="a-r">Abono</th><th class="a-r">Saldo</th><th></th></tr></thead><tbody>
         ${vis
           .map((d) => {
             const total = d.tipo === 'anticipo' ? d.anticipo?.total : d.totales?.total;
             return `<tr class="${d.estado === 'anulado' ? 'anulado' : ''}">
             <td data-h="Número"><a href="#/doc/${d.id}"><b>${esc(numeroDoc(d))}</b></a>${d.estado === 'anulado' ? ' <small class="chip rojo">anulado</small>' : ''}</td>
+            <td data-h="Lote">${esc(d.lote || '—')}</td>
             <td data-h="Tipo">${esc(d.tipo === 'anticipo' ? 'Anticipo' : nombreClase(d.pais, d.clase) + (d.tipo === 'plantas' ? ' (plantas)' : ''))}</td>
             <td data-h="Fecha">${fecha(d.fecha)}</td>
             <td data-h="Cliente">${esc(d.cliente?.nombre)}<br><small>${esc(d.cliente?.numId)}</small></td>
@@ -104,7 +110,7 @@ export async function vistaHistorial(ctx) {
     if (!b) return;
     b.disabled = true;
     try {
-      await descargarPDF(construirModelo(docs.find((d) => d.id === b.dataset.pdf)));
+      await descargarPDF(await modeloCompleto(docs.find((d) => d.id === b.dataset.pdf)));
     } catch (err) {
       aviso('No se pudo generar el PDF: ' + err.message, 'error');
     } finally {
@@ -117,15 +123,16 @@ export async function vistaHistorial(ctx) {
 export async function vistaDocumento(ctx, id) {
   const doc = await ctx.store.get('documentos', id);
   if (!doc) throw new Error('El documento no existe.');
-  const M = construirModelo(doc);
+  const M = await modeloCompleto(doc);
   const anulado = doc.estado === 'anulado';
   $('#main').innerHTML = `<section class="panel visor">
-    <div class="titulo-fila"><h1>${esc(tituloDoc(doc))} ${esc(numeroDoc(doc))}</h1>
+    <div class="titulo-fila"><h1>${esc(tituloDoc(doc))} ${esc(numeroDoc(doc))}${doc.lote ? ` <small class="chip">Lote ${esc(doc.lote)}</small>` : ''}</h1>
       <div class="acciones">
         <button class="btn dorado" id="b-pdf">⬇ Descargar PDF</button>
         <button class="btn" id="b-imprimir">🖨 Imprimir</button>
         ${navigator.canShare ? '<button class="btn" id="b-compartir">Compartir PDF</button>' : ''}
         ${anulado ? '' : `<a class="btn" href="#/editar/${doc.id}">Editar</a>`}
+        ${M.qr ? `<a class="btn" id="b-qr" href="${esc(M.qr)}" target="_blank" rel="noopener">Abrir enlace del QR</a>` : ''}
         <a class="btn" href="#/duplicar/${doc.id}">Duplicar</a>
         ${anulado ? '' : '<button class="btn peligro-suave" id="b-anular">Anular</button>'}
       </div></div>

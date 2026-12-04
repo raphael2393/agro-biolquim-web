@@ -121,7 +121,7 @@ main { padding: 1.25rem clamp(.75rem, 2.5vw, 2rem) 6rem; min-width: 0; outline: 
 .dato-fijo { margin: 0; align-self: end; padding: .7rem; background: var(--verde-50); border-radius: 10px; }
 .emisor-resumen { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; margin-top: .8rem; padding: .6rem .8rem; background: var(--verde-50); border-radius: 10px; font-size: .9rem; }
 .calc { background: var(--dorado-50); border: 1px solid var(--dorado-claro); border-radius: 10px; padding: .7rem; margin: 0; }
-.items { display: flex; flex-direction: column; gap: .8rem; margin-bottom: .8rem; }
+.formulario .items { display: flex; flex-direction: column; gap: .8rem; margin-bottom: .8rem; }
 .item { border: 1px solid var(--linea); border-left: 4px solid var(--verde-600); border-radius: 12px; padding: .8rem; background: var(--verde-50); }
 .item header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; color: var(--verde-800); }
 .total-linea { margin: .6rem 0 0; text-align: right; }
@@ -225,6 +225,10 @@ table.totales tr.fuerte th, table.totales tr.fuerte td { font-weight: 800; color
 .hoja-pie { border-top: 1px solid var(--linea); margin-top: 1rem; padding-top: .6rem; text-align: center; font-size: 10.5px; color: var(--tinta-2); }
 .hoja-pie .codigo { display: flex; flex-direction: column; align-items: center; gap: .2rem; margin-bottom: .4rem; }
 .barcode { width: 230px; height: 42px; }
+.codigos { display: flex; justify-content: center; align-items: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.codigo-qr { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.codigo-qr .qr { width: 132px; height: 132px; }
+.codigo-qr.pendiente { border: 1px dashed var(--linea); padding: .6rem; max-width: 220px; }
 .anexo { border-top: 3px dashed var(--dorado); margin-top: 1.4rem; padding-top: 1rem; }
 .anexo h3 { text-align: center; margin-bottom: 0; }
 .anexo .sub { text-align: center; margin: 0 0 .6rem; color: var(--tinta-2); }
