@@ -7,4 +7,6 @@
 export const NUBE = {
   SUPABASE_URL: '',
   SUPABASE_ANON_KEY: '',
+  // Dirección pública del visor que abre el código QR. Vacío = la misma carpeta de la app.
+  URL_VISOR: '',
 };

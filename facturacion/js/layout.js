@@ -101,7 +101,7 @@ function avisoLegal(doc) {
     : 'Documento comercial generado por la aplicación Agrobiolquim. No es un comprobante electrónico autorizado por el SRI y no tiene clave de acceso.';
 }
 
-export function construirModelo(doc, { siguienteNumero = null } = {}) {
+export function construirModelo(doc, { siguienteNumero = null, siguienteLote = null } = {}) {
   const m = doc.moneda;
   const t = doc.totales;
   const borrador = doc.numero == null;
@@ -123,10 +123,12 @@ export function construirModelo(doc, { siguienteNumero = null } = {}) {
     anexo: null,
     codigo: codigoInterno(doc),
     pie: avisoLegal(doc),
-    nombreArchivo: `${doc.tipo === 'anticipo' ? 'Anticipo' : doc.tipo === 'plantas' ? 'Venta-plantas' : 'Venta'}-${borrador ? 'borrador' : doc.numero}-${doc.pais}.pdf`,
+    lote: doc.lote || null,
+    nombreArchivo: `${doc.tipo === 'anticipo' ? 'Anticipo' : doc.tipo === 'plantas' ? 'Venta-plantas' : 'Venta'}-${borrador ? 'borrador' : doc.numero}${doc.lote ? '-' + doc.lote : ''}-${doc.pais}.pdf`,
   };
 
   M.meta = f([
+    ['Lote', doc.tipo === 'anticipo' ? '' : doc.lote || (borrador ? (siguienteLote ? `${siguienteLote} (se asigna al guardar)` : 'Se asigna al guardar') : '')],
     ['Fecha', fechaLarga(doc.fecha)],
     ['Vence', doc.tipo !== 'anticipo' ? fecha(doc.vencimiento) : ''],
     ['País', PAISES[doc.pais]],
@@ -237,7 +239,7 @@ function anexoTrazabilidad(doc) {
       it.vivero || '—',
     ];
   });
-  return { titulo: 'ANEXO DE TRAZABILIDAD', subtitulo: `Documento ${numeroDoc(doc) || '(borrador)'} · ${doc.cliente?.nombre || ''}`, filas: general, tabla: { cols, filas } };
+  return { titulo: 'ANEXO DE TRAZABILIDAD', subtitulo: `Documento ${numeroDoc(doc) || '(borrador)'}${doc.lote ? ' · Lote ' + doc.lote : ''} · ${doc.cliente?.nombre || ''}`, filas: general, tabla: { cols, filas } };
 }
 
 function modeloAnticipo(doc, M) {

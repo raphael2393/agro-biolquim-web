@@ -21,6 +21,22 @@ export function serieDe(doc) {
   return doc.tipo === 'anticipo' ? 'anticipo' : 'venta';
 }
 
+/* ---------- Lotes: LT-00001, LT-00002… uno por cada documento de venta, nunca repetido ---------- */
+export const LOTE_INICIAL = 1;
+export function formatoLote(n) {
+  return 'LT-' + String(n).padStart(5, '0');
+}
+export function numeroLote(lote) {
+  const m = /^LT-(\d+)$/.exec(lote || '');
+  return m ? Number(m[1]) : null;
+}
+export function llevaLote(doc) {
+  return serieDe(doc) === 'venta';
+}
+function maxLote(docs) {
+  return docs.reduce((m, d) => Math.max(m, numeroLote(d.lote) ?? 0), LOTE_INICIAL - 1);
+}
+
 function maxNumero(docs, serie) {
   return docs.filter((d) => serieDe(d) === serie && Number.isFinite(d.numero)).reduce((m, d) => Math.max(m, d.numero), CONSECUTIVO_INICIAL - 1);
 }
@@ -34,7 +50,12 @@ export function validarRespaldo(data) {
     for (const o of data[c] || []) if (!o || typeof o !== 'object' || !o.id) throw new Error(`Hay un registro sin identificador en "${c}".`);
   }
   const vistos = new Set();
+  const lotes = new Set();
   for (const d of data.documentos || []) {
+    if (d.lote) {
+      if (lotes.has(d.lote)) throw new Error(`El respaldo tiene el lote ${d.lote} repetido.`);
+      lotes.add(d.lote);
+    }
     if (d.numero == null) continue;
     const k = serieDe(d) + ':' + d.numero;
     if (vistos.has(k)) throw new Error(`El respaldo tiene el número ${d.numero} repetido.`);
@@ -85,9 +106,25 @@ export class LocalStore {
       }
       this._escribir('iniciado', true);
     }
+    await this._asignarLotesFaltantes();
     try {
       await globalThis.navigator?.storage?.persist?.();
     } catch {}
+  }
+
+  /** Documentos de venta guardados antes de existir los lotes: reciben uno, en orden de creación. */
+  async _asignarLotesFaltantes() {
+    const docs = this._leer('documentos', []);
+    const faltan = docs.filter((d) => llevaLote(d) && !d.lote).sort((a, b) => String(a.creado).localeCompare(String(b.creado)) || a.numero - b.numero);
+    if (!faltan.length) return;
+    return this._bloqueo(async () => {
+      const c = this._leer('contadores', {});
+      let n = Math.max(c.lote ?? LOTE_INICIAL, maxLote(docs) + 1);
+      for (const d of faltan) d.lote = formatoLote(n++);
+      c.lote = n;
+      this._escribir('documentos', docs);
+      this._escribir('contadores', c);
+    });
   }
 
   async getConfig() {
@@ -122,7 +159,9 @@ export class LocalStore {
 
   async peekNext(serie) {
     const c = this._leer('contadores', {});
-    return Math.max(c[serie] ?? CONSECUTIVO_INICIAL, maxNumero(this._leer('documentos', []), serie) + 1);
+    const docs = this._leer('documentos', []);
+    if (serie === 'lote') return formatoLote(Math.max(c.lote ?? LOTE_INICIAL, maxLote(docs) + 1));
+    return Math.max(c[serie] ?? CONSECUTIVO_INICIAL, maxNumero(docs, serie) + 1);
   }
 
   /** Guarda un documento. Si es nuevo le asigna el siguiente consecutivo;
@@ -133,19 +172,26 @@ export class LocalStore {
       const ahora = new Date().toISOString();
       const previo = doc.id ? docs.find((x) => x.id === doc.id) : null;
       const d = { ...doc, id: doc.id || uid(), actualizado: ahora, creado: previo?.creado || ahora };
+      const c = this._leer('contadores', {});
       if (previo) {
         d.numero = previo.numero;
         d.tipo = previo.tipo;
+        d.lote = previo.lote;
         docs[docs.indexOf(previo)] = d;
       } else {
         const serie = serieDe(d);
-        const c = this._leer('contadores', {});
         const n = Math.max(c[serie] ?? CONSECUTIVO_INICIAL, maxNumero(docs, serie) + 1);
         d.numero = n;
         c[serie] = n + 1;
+        delete d.lote;
         docs.push(d);
-        this._escribir('contadores', c);
       }
+      if (llevaLote(d) && !d.lote) {
+        const l = Math.max(c.lote ?? LOTE_INICIAL, maxLote(docs) + 1);
+        d.lote = formatoLote(l);
+        c.lote = l + 1;
+      }
+      this._escribir('contadores', c);
       this._escribir('documentos', docs);
       return d;
     });
@@ -176,10 +222,15 @@ export class LocalStore {
         const lista = [...mapa.values()];
         if (col === 'documentos') {
           const vistos = new Map();
+          const lotes = new Map();
           for (const d of lista) {
             const k = serieDe(d) + ':' + d.numero;
             if (vistos.has(k) && vistos.get(k) !== d.id) throw new Error(`Al combinar, el número ${d.numero} quedaría repetido. Use "Reemplazar todo".`);
             vistos.set(k, d.id);
+            if (d.lote) {
+              if (lotes.has(d.lote) && lotes.get(d.lote) !== d.id) throw new Error(`Al combinar, el lote ${d.lote} quedaría repetido. Use "Reemplazar todo".`);
+              lotes.set(d.lote, d.id);
+            }
           }
         }
         this._escribir(col, lista);
@@ -190,9 +241,11 @@ export class LocalStore {
       for (const serie of ['venta', 'anticipo']) {
         c[serie] = Math.max(c[serie] ?? CONSECUTIVO_INICIAL, data.contadores?.[serie] ?? CONSECUTIVO_INICIAL, maxNumero(docs, serie) + 1);
       }
+      c.lote = Math.max(c.lote ?? LOTE_INICIAL, data.contadores?.lote ?? LOTE_INICIAL, maxLote(docs) + 1);
       this._escribir('contadores', c);
       this._escribir('iniciado', true);
     });
+    await this._asignarLotesFaltantes();
   }
 
   /** Solo para la demostración: vuelve a empezar desde cero. */
@@ -279,21 +332,23 @@ export class CloudStore {
     this._ok(await this.sb.from(col).delete().eq('id', id));
   }
   async peekNext(serie) {
-    const n = this._ok(await this.sb.rpc('ver_siguiente_consecutivo', { p_serie: serie }));
-    return Number(n);
+    const n = Number(this._ok(await this.sb.rpc('ver_siguiente_consecutivo', { p_serie: serie })));
+    return serie === 'lote' ? formatoLote(n) : n;
   }
   async saveDocument(doc) {
     const ahora = new Date().toISOString();
     if (doc.id && (await this.get('documentos', doc.id))) {
       // El servidor (trigger) impide cambiar serie y número.
       const d = { ...doc, actualizado: ahora };
-      const f = this._ok(await this.sb.from('documentos').update({ datos: d, actualizado: ahora }).eq('id', doc.id).select('id, numero, datos').single());
-      return { ...f.datos, id: f.id, numero: f.numero };
+      const f = this._ok(await this.sb.from('documentos').update({ datos: d, actualizado: ahora }).eq('id', doc.id).select('id, numero, lote, datos').single());
+      return { ...f.datos, id: f.id, numero: f.numero, lote: f.lote || undefined };
     }
     const id = doc.id || uid();
     const d = { ...doc, id, creado: ahora, actualizado: ahora };
-    const numero = this._ok(await this.sb.rpc('crear_documento', { p_id: id, p_serie: serieDe(d), p_datos: d }));
-    return { ...d, numero: Number(numero) };
+    delete d.lote;
+    const r = this._ok(await this.sb.rpc('crear_documento', { p_id: id, p_serie: serieDe(d), p_datos: d }));
+    const fila = Array.isArray(r) ? r[0] : r;
+    return { ...d, numero: Number(fila.numero), lote: fila.lote || undefined };
   }
   async exportAll() {
     return {
@@ -315,7 +370,7 @@ export class CloudStore {
       if (filas.length) this._ok(await this.sb.from(col).upsert(filas));
     }
     const docs = data.documentos || [];
-    if (docs.length) this._ok(await this.sb.rpc('restaurar_documentos', { p_docs: docs.map((d) => ({ id: d.id, serie: serieDe(d), numero: d.numero, datos: d })) }));
+    if (docs.length) this._ok(await this.sb.rpc('restaurar_documentos', { p_docs: docs.map((d) => ({ id: d.id, serie: serieDe(d), numero: d.numero, lote: d.lote || null, datos: d })) }));
   }
 }
 

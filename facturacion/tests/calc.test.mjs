@@ -199,3 +199,79 @@ test('modelo de venta con plantas incluye anexo de trazabilidad', () => {
   assert.equal(M.anexo.tabla.filas[0][9], '30 días');
   assert.equal(M.totales.at(-1)[1], 'US$ 200.00');
 });
+
+/* ---------------- Lotes y código QR ---------------- */
+import { formatoLote } from '../js/store.js';
+import { datosQR, codificar, decodificar, urlQR, matrizQR } from '../js/qr.js';
+
+test('lotes: uno por documento de venta, consecutivos, nunca repetidos ni cambiados al editar', async () => {
+  const s = new LocalStore('real', new Memoria());
+  await s.init();
+  assert.equal(await s.peekNext('lote'), 'LT-00001');
+  const a = await s.saveDocument({ tipo: 'venta', items: [], lote: 'LT-99999' }); // un lote enviado a mano se ignora
+  const b = await s.saveDocument({ tipo: 'plantas', items: [] });
+  const ant = await s.saveDocument({ tipo: 'anticipo', items: [] });
+  assert.deepEqual([a.lote, b.lote, ant.lote], ['LT-00001', 'LT-00002', undefined]);
+  const ed = await s.saveDocument({ ...a, lote: 'LT-00050', numero: 1 });
+  assert.equal(ed.lote, 'LT-00001');
+  assert.equal(ed.numero, 10000);
+  const c = await s.saveDocument({ tipo: 'venta', items: [] });
+  assert.equal(c.lote, 'LT-00003');
+  assert.equal(c.numero, 10002);
+  const lotes = (await s.list('documentos')).map((d) => d.lote).filter(Boolean);
+  assert.equal(new Set(lotes).size, lotes.length);
+});
+
+test('lotes: documentos antiguos sin lote reciben uno al abrir la app', async () => {
+  const mem = new Memoria();
+  const s = new LocalStore('real', mem);
+  await s.init();
+  const viejos = [
+    { id: 'a', tipo: 'venta', numero: 10000, creado: '2026-12-01T10:00:00Z', items: [] },
+    { id: 'b', tipo: 'anticipo', numero: 10000, creado: '2026-12-01T11:00:00Z', items: [] },
+    { id: 'c', tipo: 'plantas', numero: 10001, creado: '2026-12-02T10:00:00Z', items: [] },
+  ];
+  mem.setItem('agb.real.documentos', JSON.stringify(viejos));
+  await new LocalStore('real', mem).init();
+  const docs = await s.list('documentos');
+  assert.deepEqual(docs.map((d) => d.lote), ['LT-00001', undefined, 'LT-00002']);
+  assert.equal((await s.saveDocument({ tipo: 'venta', items: [] })).lote, 'LT-00003');
+});
+
+test('lotes: respaldo con lote repetido se rechaza', () => {
+  assert.throws(() => validarRespaldo({ app: 'agrobiolquim-facturacion', documentos: [{ id: '1', tipo: 'venta', numero: 10000, lote: 'LT-00001' }, { id: '2', tipo: 'venta', numero: 10001, lote: 'LT-00001' }] }), /lote/);
+  assert.equal(formatoLote(7), 'LT-00007');
+});
+
+test('QR: el enlace contiene el documento y se decodifica igual', async () => {
+  const cfg = configuracionInicial();
+  const d = nuevoDocumento(cfg, 'venta-EC');
+  d.cliente = { nombre: 'Agrícola Ñandú Cía. Ltda.', tipoId: 'RUC', numId: '1790011223001' };
+  d.items[0] = { ...d.items[0], descripcion: 'HumiRoot', cantidad: 2, precio: 12.5 };
+  calcular(d);
+  Object.assign(d, { numero: 10005, lote: 'LT-00006' });
+  const url = await urlQR(d, 'https://ejemplo.com/facturacion/ver.html');
+  assert.ok(url.startsWith('https://ejemplo.com/facturacion/ver.html#z'));
+  const p = await decodificar(url.split('#')[1]);
+  assert.equal(p.n, 'N.º 10005');
+  assert.equal(p.l, 'LT-00006');
+  assert.equal(p.m, 'USD');
+  assert.equal(p.k[0], 'Agrícola Ñandú Cía. Ltda.');
+  assert.deepEqual(p.s.slice(0, 4), [25, 0, 0, 25]);
+  assert.deepEqual(await decodificar(await codificar({ a: 'ñ' })), { a: 'ñ' });
+  assert.ok(matrizQR(url).length >= 21);
+});
+
+test('QR: documentos con muchas partidas se resumen para que el código siga siendo legible', async () => {
+  const cfg = configuracionInicial();
+  const d = nuevoDocumento(cfg, 'venta-CO');
+  d.cliente = { nombre: 'X' };
+  d.items = Array.from({ length: 60 }, (_, i) => ({ descripcion: `Producto número ${i} con una descripción bastante larga ${Math.random()}`, cantidad: i + 1, precio: 1000 + i, descTipo: 'pct', descuento: 0 }));
+  calcular(d);
+  d.numero = 10010;
+  const url = await urlQR(d, 'https://ejemplo.com/v.html');
+  assert.ok(url.length <= 1400, `longitud ${url.length}`);
+  const p = await decodificar(url.split('#')[1]);
+  assert.equal(p.i.length + p.r, 60);
+  assert.equal(p.s[3], d.totales.total);
+});

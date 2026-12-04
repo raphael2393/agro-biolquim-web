@@ -1,6 +1,7 @@
 /* Generación del PDF con jsPDF + AutoTable (incluidos en /vendor, funcionan sin internet).
    Tamaño carta, páginas numeradas, encabezado en las páginas de continuación. */
 import { barras } from './barcode.js';
+import { matrizQR } from './qr.js';
 
 const VERDE = [11, 74, 44];
 const VERDE_CLARO = [232, 242, 234];
@@ -77,7 +78,7 @@ export async function generarPDF(modelo) {
   doc.setFont('helvetica', 'bold').setFontSize(11).setTextColor(255, 255, 255);
   const tit = doc.splitTextToSize(M.titulo, ancho * 0.62);
   doc.text(tit[0], MARGEN + 3, y + 6.6);
-  doc.text(M.numero, W - MARGEN - 3, y + 6.6, { align: 'right' });
+  doc.text(M.numero + (M.lote ? '   ·   Lote ' + M.lote : ''), W - MARGEN - 3, y + 6.6, { align: 'right' });
   y += 13;
 
   /* ---- Avisos ---- */
@@ -201,18 +202,39 @@ export async function generarPDF(modelo) {
     y += 4;
   }
 
-  /* ---- Código de barras interno ---- */
+  /* ---- Código QR y código de barras interno ---- */
   if (M.codigo) {
-    asegurar(20);
+    const lado = 32; // mm del QR impreso
+    asegurar(M.qr ? lado + 10 : 20);
     y += 2;
+    const xTexto = M.qr ? MARGEN + (ancho - lado - 6) / 2 : W / 2;
     const { barras: bs, modulos } = barras(M.codigo);
     const modulo = Math.min(0.33, 70 / modulos);
-    const x0 = W / 2 - (modulos * modulo) / 2;
+    const x0 = xTexto - (modulos * modulo) / 2;
+    const yb = M.qr ? y + 6 : y;
     doc.setFillColor(0, 0, 0);
-    for (const b of bs) doc.rect(x0 + b.x * modulo, y, b.w * modulo, 11, 'F');
+    for (const b of bs) doc.rect(x0 + b.x * modulo, yb, b.w * modulo, 11, 'F');
     doc.setFont('helvetica', 'normal').setFontSize(7.5).setTextColor(...GRIS);
-    doc.text(`Código interno: ${M.codigo} - identifica el documento; no es autorización tributaria`, W / 2, y + 14.5, { align: 'center' });
-    y += 17;
+    doc.text(`Código interno: ${M.codigo}${M.lote ? ' · Lote ' + M.lote : ''}`, xTexto, yb + 14.5, { align: 'center' });
+    doc.text('Identifica el documento; no es autorización tributaria.', xTexto, yb + 18, { align: 'center' });
+    if (M.qr) {
+      const m = matrizQR(M.qr);
+      const t = lado / m.length;
+      const xq = W - MARGEN - lado;
+      doc.setFillColor(0, 0, 0);
+      m.forEach((fila, r) => {
+        let c = 0;
+        while (c < fila.length) {
+          if (!fila[c]) { c++; continue; }
+          let fin = c;
+          while (fin < fila.length && fila[fin]) fin++;
+          doc.rect(xq + c * t, y + r * t, (fin - c) * t + 0.01, t + 0.01, 'F');
+          c = fin;
+        }
+      });
+      doc.setFontSize(7).text('Escanee para ver el documento', xq + lado / 2, y + lado + 3.5, { align: 'center' });
+      y += lado + 6;
+    } else y += 17;
   }
 
   /* ---- Anexo de trazabilidad ---- */

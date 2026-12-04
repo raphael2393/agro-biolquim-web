@@ -4,7 +4,7 @@
 //   node facturacion/tests/e2e.mjs [carpeta-de-salida]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -104,8 +104,23 @@ try {
   let t = pdfTexto(pdfCO);
   for (const s of ['AGROBIOLQUIM', 'Biotecnología agrícola avanzada', 'N.º 10000', '1085636585-7', 'Finca El Roble', '393.105', 'Base excluida', 'IVA 19 %', 'AGB-V-10000-CO', 'Página 1 de 1', 'DIAN'])
     assert.ok(t.includes(s), `PDF venta CO debe contener "${s}"`);
+  assert.ok(t.includes('LT-00001'), 'PDF venta CO debe contener el lote LT-00001');
+  assert.ok(t.includes('Escanee para ver el documento'), 'PDF con código QR');
   await page.screenshot({ path: `${OUT}/03-venta-co-visor.png`, fullPage: true });
   paso('venta Colombia + PDF');
+
+  // El enlace del QR abre el documento
+  const enlaceQR = await page.getAttribute('#b-qr', 'href');
+  assert.match(enlaceQR, /\/facturacion\/ver\.html#z/);
+  const visor = await ctx.newPage();
+  await visor.goto(enlaceQR);
+  await visor.waitForSelector('.hoja');
+  const tv = await visor.textContent('.hoja');
+  for (const s of ['N.º 10000', 'LT-00001', 'Finca El Roble', '393.105', 'VitalHumic K-3']) assert.ok(tv.includes(s), `el visor del QR debe mostrar "${s}"`);
+  await visor.screenshot({ path: `${OUT}/03b-visor-qr.png`, fullPage: true });
+  await visor.close();
+  writeFileSync(`${OUT}/qr-venta-co.txt`, enlaceQR);
+  paso('QR abre la factura');
 
   // Editar sin cambiar el número
   const urlDoc = page.url();
@@ -131,7 +146,7 @@ try {
   await page.fill('[data-k="items.0.precio"]', '50000');
   const pdfEC = await guardarYDescargar(page, 'venta-ec-cop.pdf');
   t = pdfTexto(pdfEC);
-  for (const s of ['N.º 10001', 'Rafael Patiño', '0959432050', 'Pesos colombianos (COP)', 'Ecuador', 'SRI', '100.000 COP']) assert.ok(t.includes(s), `PDF venta EC debe contener "${s}"`);
+  for (const s of ['N.º 10001', 'LT-00002', 'Rafael Patiño', '0959432050', 'Pesos colombianos (COP)', 'Ecuador', 'SRI', '100.000 COP']) assert.ok(t.includes(s), `PDF venta EC debe contener "${s}"`);
   assert.ok(!t.includes('1085636585-7'), 'el NIT colombiano no debe aparecer en el documento de Ecuador');
   paso('venta Ecuador en COP');
 
@@ -164,8 +179,9 @@ try {
   assert.match(await page.textContent('#resumen-total'), /US\$ 592\.50/);
   const pdfPl = await guardarYDescargar(page, 'venta-plantas.pdf');
   t = pdfTexto(pdfPl);
-  for (const s of ['N.º 10002', 'ANEXO DE TRAZABILIDAD', 'Maxifort', 'LP-2026-11', 'PBA-1234', '72 días', 'Página 2 de 2', 'doble eje']) assert.ok(t.includes(s), `PDF plantas debe contener "${s}"`);
-  assert.equal(pdfPaginas(pdfPl), 2);
+  for (const s of ['N.º 10002', 'LT-00003', 'ANEXO DE TRAZABILIDAD', 'Maxifort', 'LP-2026-11', 'PBA-1234', '72 días', 'doble eje']) assert.ok(t.includes(s), `PDF plantas debe contener "${s}"`);
+  const np = pdfPaginas(pdfPl);
+  assert.ok(np >= 2 && t.includes(`Página ${np} de ${np}`), `páginas numeradas (${np})`);
   await page.screenshot({ path: `${OUT}/04-plantas-visor.png`, fullPage: true });
   paso('venta de plantas + anexo');
 

@@ -4,6 +4,8 @@ import { esc, hoyISO, clonar, dinero, fecha, esFecha, num, numero as fmtNum, dif
 import { PAISES, MONEDAS, CLASES, IMPUESTOS, REGIMENES_EC, FORMAS_PAGO, MEDIOS_PAGO, VARIEDADES, ESPECIES, PROPAGACION } from '../defaults.js';
 import { calcularTotales, calcularAnticipo, entregasEstimadas } from '../calc.js';
 import { construirModelo, tituloDoc, numeroDoc } from '../layout.js';
+import { modeloCompleto } from '../qr.js';
+import { llevaLote } from '../store.js';
 import { renderHTML } from '../render-html.js';
 import { descargarPDF } from '../render-pdf.js';
 import { selectorCliente } from './listas.js';
@@ -108,7 +110,7 @@ export async function vistaEditor(ctx, { nuevo, id, duplicar }) {
     const src = await ctx.store.get('documentos', duplicar);
     if (!src) throw new Error('El documento no existe.');
     doc = clonar(src);
-    for (const k of ['id', 'numero', 'creado', 'actualizado', 'totales']) delete doc[k];
+    for (const k of ['id', 'numero', 'lote', 'creado', 'actualizado', 'totales', 'anuladoEl']) delete doc[k];
     doc.estado = 'vigente';
     doc.fecha = hoyISO();
     if (doc.vencimiento) doc.vencimiento = doc.fecha;
@@ -123,13 +125,19 @@ export async function vistaEditor(ctx, { nuevo, id, duplicar }) {
   const guardado = doc.numero != null;
   const productos = (await ctx.store.list('productos')).filter((p) => p.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const siguiente = guardado ? null : await ctx.store.peekNext(serieDe(doc));
+  const siguienteLote = !guardado && llevaLote(doc) ? await ctx.store.peekNext('lote') : null;
   const esPlanta = doc.tipo !== 'venta';
 
   const main = $('#main');
   main.innerHTML = `
     <section class="editor">
       <div class="titulo-fila">
-        <h1>${esc(guardado ? `Editar ${tituloDoc(doc).toLowerCase()} ${numeroDoc(doc)}` : tituloDoc(doc))}</h1>
+        <div><h1>${esc(guardado ? `Editar ${tituloDoc(doc).toLowerCase()} ${numeroDoc(doc)}` : tituloDoc(doc))}</h1>
+        <p class="muted numeracion">${
+          guardado
+            ? `Número ${esc(numeroDoc(doc))}${doc.lote ? ` · Lote ${esc(doc.lote)}` : ''} (no cambian al editar)`
+            : `Al guardar se asigna el ${doc.tipo === 'anticipo' ? 'recibo ANT-' : 'N.º '}${siguiente}${siguienteLote ? ` y el lote ${siguienteLote}` : ''}, con su código QR. La numeración nunca se repite.`
+        }</p></div>
         <div class="pestanas" role="tablist">
           <button type="button" role="tab" class="activa" data-pest="form" aria-selected="true">Formulario</button>
           <button type="button" role="tab" data-pest="vista" aria-selected="false">Vista previa</button>
@@ -157,7 +165,7 @@ export async function vistaEditor(ctx, { nuevo, id, duplicar }) {
     t = setTimeout(() => {
       if (!form.isConnected) return; // el usuario ya salió del editor
       calcular(doc);
-      const M = construirModelo(doc, { siguienteNumero: siguiente });
+      const M = construirModelo(doc, { siguienteNumero: siguiente, siguienteLote });
       vista.innerHTML = renderHTML(M);
       const tot = doc.totales;
       $('#resumen-total').innerHTML =
@@ -304,7 +312,7 @@ export async function vistaEditor(ctx, { nuevo, id, duplicar }) {
       aviso(`${g.tipo === 'anticipo' ? 'Recibo' : 'Documento'} ${numeroDoc(g)} guardado.`);
       if (pdf) {
         try {
-          await descargarPDF(construirModelo(g));
+          await descargarPDF(await modeloCompleto(g));
         } catch (err) {
           console.error(err);
           aviso('Se guardó, pero no se pudo generar el PDF: ' + err.message, 'error');

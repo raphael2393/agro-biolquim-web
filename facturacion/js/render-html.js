@@ -1,6 +1,7 @@
 /* Vista previa HTML del documento (también se usa para imprimir). */
 import { esc } from './util.js';
 import { barcodeSVG } from './barcode.js';
+import { qrSVG } from './qr.js';
 
 const LOGO = 'img/logo-ui.png';
 
@@ -32,7 +33,7 @@ export function renderHTML(M) {
       <h2 class="hoja-marca">${esc(M.marca)}</h2>
       <p class="hoja-eslogan">${esc(M.eslogan)}</p>
     </header>
-    <div class="hoja-titulo"><span>${esc(M.titulo)}</span><b>${esc(M.numero)}</b></div>
+    <div class="hoja-titulo"><span>${esc(M.titulo)}</span><b>${esc(M.numero)}${M.lote ? ` · Lote ${esc(M.lote)}` : ''}</b></div>
     ${avisos}
     <div class="meta">${M.meta.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>
     <div class="partes">${M.bloques.map((b) => `<section class="sec"><h4>${esc(b.titulo)}</h4>${filas(b.filas)}</section>`).join('')}</div>
@@ -41,7 +42,10 @@ export function renderHTML(M) {
     ${secciones}
     ${firmas}
     <footer class="hoja-pie">
-      ${M.codigo ? `<div class="codigo">${barcodeSVG(M.codigo)}<small>Código interno: ${esc(M.codigo)} — no es autorización tributaria</small></div>` : ''}
+      <div class="codigos">
+      ${M.codigo ? `<div class="codigo">${barcodeSVG(M.codigo)}<small>Código interno: ${esc(M.codigo)}${M.lote ? ` · Lote ${esc(M.lote)}` : ''} — no es autorización tributaria</small></div>` : ''}
+      ${M.qr ? `<div class="codigo-qr">${qrSVG(M.qr)}<small>Escanee para ver el documento</small></div>` : M.borrador ? '<div class="codigo-qr pendiente"><small>El código QR, el número y el lote se generan al guardar.</small></div>' : ''}
+      </div>
       <p>${esc(M.pie)}</p>
     </footer>
     ${anexo}
