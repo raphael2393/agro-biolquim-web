@@ -35,7 +35,7 @@ export async function receta(d) {
   doc.setTextColor(...VERDE); doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
   doc.text('RECETA DE APLICACIÓN', M + 26, y + 6);
   doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.setTextColor(...GRIS);
-  doc.text(L(`Asistente Agrobiolquim - ${fechaLarga(apl.fecha)}`), M + 26, y + 12);
+  doc.text(L(`AgroControl - ${fechaLarga(apl.fecha)}`), M + 26, y + 12);
   if (ing) doc.text(L(`${ing.titulo || ''} ${ing.nombre}${ing.celular ? ' - Cel. ' + ing.celular : ''}`), M + 26, y + 17);
   y += 24;
   doc.setDrawColor(...DORADO); doc.setLineWidth(0.8); doc.line(M, y, W - M, y); y += 4;
@@ -126,7 +126,7 @@ export async function receta(d) {
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     doc.setFontSize(8); doc.setTextColor(...GRIS);
-    doc.text(L(`Asistente Agrobiolquim - ${d.firma}`), M, H - 8);
+    doc.text(L(`AgroControl - ${d.firma}`), M, H - 8);
     doc.text(`Página ${i} de ${n}`, W - M, H - 8, { align: 'right' });
   }
 
