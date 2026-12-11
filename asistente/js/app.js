@@ -1,0 +1,682 @@
+/* Asistente Agrobiolquim — pantallas y rutas. */
+import * as S from './store.js';
+import * as C from './calc.js';
+import { MOA, MOLS, PROD_MOA, NOMBRES, LOW_RISK, FRECUENCIAS, TIPOS, PROBLEMAS, CULTIVOS } from './datos.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const main = $('#main');
+const hoy = () => C.hoyISO();
+
+function toast(t, tipo = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${tipo}`; el.textContent = t;
+  $('#toasts').append(el); setTimeout(() => el.remove(), 3500);
+}
+const opts = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(typeof v === 'string' ? v : v.t)}</option>`).join('');
+const chip = (g) => `<span class="moa ${LOW_RISK(g) ? 'bajo' : ''}" title="${esc(MOA[g] || '')}">${esc(g.replace('INDUCTOR', 'Inductor').replace('FISICO', 'Físico'))}</span>`;
+const telWA = (cel, pais) => {
+  let n = String(cel || '').replace(/\D/g, '');
+  if (!n) return '';
+  if (n.startsWith('0')) n = n.slice(1);
+  if (n.length <= 10) n = (pais === 'Colombia' ? '57' : '593') + n;
+  return n;
+};
+const linkWA = (cel, pais, msg) => `https://wa.me/${telWA(cel, pais)}?text=${encodeURIComponent(msg)}`;
+const linkMapa = (gps) => `https://www.google.com/maps?q=${gps.lat},${gps.lng}`;
+const nombreLote = (l) => l ? `${l.nombre ? l.nombre + ' · ' : ''}${l.cultivo}${l.extension ? ` · ${l.extension} ${l.unidad || 'ha'}` : ''}` : '(lote eliminado)';
+const resumenProductos = (a) => (a.productos || []).map((p) => `${p.nombre}${p.dosis ? ` (${p.dosis})` : ''}`).join(' + ') || 'Sin productos';
+const ESTADOS = { vencida: ['Vencida', 'rojo'], hoy: ['Hoy', 'dorado'], semana: ['Esta semana', 'verde'], programada: ['Programada', ''] };
+
+/* Opciones de producto: catálogo + ingredientes activos del mercado + otro. */
+const productoOpts = (sel = '') => `<option value="">— Elegir producto —</option>
+  <optgroup label="Catálogo Agrobiolquim y aliados">${Object.entries(NOMBRES).map(([id, n]) => `<option value="p:${id}"${sel === 'p:' + id ? ' selected' : ''}>${esc(n)}${PROD_MOA[id] ? ` (${esc(PROD_MOA[id].ai)})` : ''}</option>`).join('')}</optgroup>
+  ${MOLS.map(([g, l]) => `<optgroup label="${g} del mercado (ingrediente activo)">${l.map(([n]) => `<option value="m:${esc(n)}"${sel === 'm:' + n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}
+  <option value="x"${sel === 'x' ? ' selected' : ''}>Otro producto (escribir)…</option>`;
+const grupoOpts = (sel = '') => `<option value="">Grupo (si lo sabe)</option>${Object.entries(MOA).map(([g, t]) => `<option value="${g}"${g === sel ? ' selected' : ''}>${g} · ${esc(t)}</option>`).join('')}`;
+
+
+/* Logo del sitio con los círculos de nutrientes girando alrededor. */
+const el = (t, a, c = '') => `<div class="el ${c}" style="--a:${a}deg"><span>${t}</span></div>`;
+const ORBITA = `<div class="orbita" aria-hidden="true">
+  <div class="anillo"></div><div class="anillo a2"></div><div class="anillo a3"></div>
+  <div class="giro">${[['N', 0], ['P', 40, 'lima'], ['K', 80], ['Ca', 120, 'tierra'], ['Mg', 160], ['S', 200, 'lima'], ['Fe', 240], ['Zn', 280, 'tierra'], ['B', 320, 'lima']].map(([t, a, c]) => el(t, a, c)).join('')}</div>
+  <div class="giro inv">${[['Si', 20, 'chico lima'], ['Mn', 110, 'chico'], ['C', 200, 'chico tierra'], ['B9', 290, 'chico']].map(([t, a, c]) => el(t, a, c)).join('')}</div>
+  <div class="nucleo"><img src="../assets/logo-mark.png" alt="" width="512" height="512"></div>
+</div>`;
+
+/* ============================================================ Rutas */
+const RUTAS = [
+  [/^#\/?$/, inicio, 'inicio'],
+  [/^#\/agricultores$/, listaAgricultores, 'agricultores'],
+  [/^#\/agricultor\/nuevo$/, () => formAgricultor(), 'agricultores'],
+  [/^#\/agricultor\/([^/]+)\/editar$/, (id) => formAgricultor(id), 'agricultores'],
+  [/^#\/agricultor\/([^/?]+)(?:\?.*)?$/, fichaAgricultor, 'agricultores'],
+  [/^#\/aplicacion\/nueva(?:\?.*)?$/, () => formAplicacion(), 'aplicacion'],
+  [/^#\/aplicacion\/([^/?]+)$/, (id) => formAplicacion(id), 'aplicacion'],
+  [/^#\/seguimiento\/nuevo(?:\?.*)?$/, () => formSeguimiento(), 'seguimiento'],
+  [/^#\/seguimiento\/([^/?]+)$/, (id) => formSeguimiento(id), 'seguimiento'],
+  [/^#\/rotacion(?:\?.*)?$/, rotacion, 'rotacion'],
+  [/^#\/semana(?:\?.*)?$/, semana, 'semana'],
+  [/^#\/ajustes$/, ajustes, 'ajustes'],
+];
+const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
+
+function ruta() {
+  const h = location.hash || '#/';
+  for (const [re, fn, nav] of RUTAS) {
+    const m = h.match(re);
+    if (m) {
+      $$('.nav a').forEach((a) => a.classList.toggle('activo', a.dataset.r === nav));
+      document.body.classList.remove('nav-abierta');
+      fn(...m.slice(1).map(decodeURIComponent));
+      main.focus({ preventScroll: true }); window.scrollTo(0, 0);
+      return;
+    }
+  }
+  location.hash = '#/';
+}
+window.addEventListener('hashchange', ruta);
+
+/* ============================================================ Inicio */
+function tarjetaAgenda(it) {
+  const a = it.apl, ag = S.agricultor(a.agricultorId), l = S.lote(ag, a.loteId);
+  if (!ag) return '';
+  const [et, cl] = ESTADOS[it.estado];
+  const cuando = it.faltan < 0 ? `hace ${-it.faltan} día${it.faltan === -1 ? '' : 's'}` : it.faltan === 0 ? 'hoy' : `en ${it.faltan} día${it.faltan === 1 ? '' : 's'}`;
+  const msg = `Hola ${ag.nombre}, le saluda ${S.cargar().ajustes.tecnico}. Le recuerdo que la próxima aplicación de ${TIPOS[a.tipo].split(' (')[0].toLowerCase()} en su cultivo de ${l?.cultivo || ''} está programada para el ${C.fechaLarga(it.proxima)}.\nÚltima aplicación (${C.fechaCorta(a.fecha)}): ${resumenProductos(a)}.`;
+  return `<article class="tarjeta agenda ${cl}">
+    <div class="ag-fecha"><b>${esc(C.fechaCorta(it.proxima))}</b><span class="etq ${cl}">${et} · ${cuando}</span></div>
+    <div class="ag-cuerpo">
+      <a href="#/agricultor/${ag.id}"><b>${esc(ag.nombre)}</b></a>
+      <small>${esc(nombreLote(l))} · ${esc(TIPOS[a.tipo].split(' (')[0])} · ${esc(FRECUENCIAS[a.frecuencia]?.t || '')}</small>
+      <small class="muted">Última: ${esc(resumenProductos(a))}</small>
+    </div>
+    <div class="ag-acc">
+      <a class="btn chico primario" href="#/aplicacion/nueva?ag=${ag.id}&lote=${a.loteId}&tipo=${a.tipo}&desde=${a.id}">Registrar</a>
+      ${ag.celular ? `<a class="btn chico wa" href="${linkWA(ag.celular, ag.pais, msg)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+    </div>
+  </article>`;
+}
+
+function inicio() {
+  const d = S.cargar();
+  const ag = C.agenda(d.aplicaciones, hoy());
+  const urg = ag.filter((x) => x.estado !== 'programada');
+  const s = C.semanaISO(hoy());
+  const enSemana = (f) => f >= s.lunes && f <= s.domingo;
+  main.innerHTML = `
+    <section class="portada">
+      ${ORBITA}
+      <div><h1>Asistente Agrobiolquim</h1>
+      <p class="muted">${esc(C.fechaLarga(hoy()))} · Semana ${s.semana}</p>
+      <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p></div>
+    </section>
+    <div class="buscador grande">
+      <input id="q" type="search" placeholder="🔎 Buscar agricultor por nombre, cédula o celular" autocomplete="off" aria-label="Buscar agricultor">
+      <div id="res" class="resultados"></div>
+    </div>
+    <div class="acciones-rapidas">
+      <a class="btn primario" href="#/agricultor/nuevo">＋ Nuevo agricultor</a>
+      <a class="btn" href="#/aplicacion/nueva">💧 Registrar aplicación</a>
+      <a class="btn" href="#/seguimiento/nuevo">📝 Seguimiento semanal</a>
+      <a class="btn" href="#/rotacion">🔄 Rotación con IA</a>
+    </div>
+    <div class="cifras">
+      <div><b>${d.agricultores.length}</b><span>Agricultores</span></div>
+      <div><b>${ag.filter((x) => x.estado === 'vencida').length}</b><span>Aplicaciones vencidas</span></div>
+      <div><b>${ag.filter((x) => x.estado === 'hoy' || x.estado === 'semana').length}</b><span>Próximos 7 días</span></div>
+      <div><b>${d.aplicaciones.filter((a) => enSemana(a.fecha)).length}</b><span>Aplicadas esta semana</span></div>
+    </div>
+    <h2>Próximas aplicaciones</h2>
+    ${urg.length ? urg.map(tarjetaAgenda).join('') : `<p class="vacio">${d.aplicaciones.length ? 'No hay aplicaciones pendientes en los próximos 7 días.' : 'Aún no hay aplicaciones registradas. Registre un agricultor y luego su primera aplicación: la app calculará la fecha de la siguiente.'}</p>`}
+    ${ag.length > urg.length ? `<details class="mas"><summary>Ver ${ag.length - urg.length} programadas más adelante</summary>${ag.filter((x) => x.estado === 'programada').map(tarjetaAgenda).join('')}</details>` : ''}`;
+  enlazarBuscador($('#q'), $('#res'), 6);
+  $('#q').focus();
+}
+
+function filaAgricultor(a) {
+  const l = a.lotes || [];
+  return `<a class="fila-ag" href="#/agricultor/${a.id}">
+    <span class="avatar">${esc((a.nombre || '?').trim().split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase())}</span>
+    <span><b>${esc(a.nombre)}</b><small>C.I. ${esc(a.cedula || '—')} · ${esc(a.celular || 'sin celular')}${a.ubicacion ? ' · ' + esc(a.ubicacion) : ''}</small>
+    <small>${l.map((x) => esc(x.cultivo)).join(', ') || 'Sin cultivos'}</small></span></a>`;
+}
+function enlazarBuscador(input, cont, max) {
+  const pintar = () => {
+    const r = C.buscar(S.cargar().agricultores, input.value);
+    if (!input.value.trim() && max) { cont.innerHTML = ''; return; }
+    cont.innerHTML = r.length ? r.slice(0, max || 9999).map(filaAgricultor).join('') : `<p class="vacio">Ningún agricultor coincide con "${esc(input.value)}". <a href="#/agricultor/nuevo">Registrarlo</a></p>`;
+  };
+  input.addEventListener('input', pintar);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const f = cont.querySelector('a.fila-ag'); if (f) location.hash = f.getAttribute('href'); } });
+  pintar();
+}
+
+/* ============================================================ Agricultores */
+function listaAgricultores() {
+  main.innerHTML = `
+    <div class="titulo"><h1>Agricultores</h1><a class="btn primario" href="#/agricultor/nuevo">＋ Nuevo</a></div>
+    <div class="buscador"><input id="q" type="search" placeholder="🔎 Buscar por nombre, cédula o celular" aria-label="Buscar agricultor" autocomplete="off"></div>
+    <div id="res" class="resultados lista"></div>`;
+  enlazarBuscador($('#q'), $('#res'), 0);
+  $('#q').focus();
+}
+
+function filaLote(l = {}) {
+  return `<fieldset class="lote" data-id="${esc(l.id || '')}">
+    <div class="rejilla">
+      <label>Cultivo<select name="cultivo" required>${Object.keys(CULTIVOS).map((c) => `<option${c === l.cultivo ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label>Nombre del lote <small>(opcional)</small><input name="lnombre" value="${esc(l.nombre || '')}" placeholder="Ej. Lote 1, Invernadero"></label>
+      <label>Extensión<span class="doble"><input name="extension" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(l.extension ?? '')}" placeholder="0,0">
+        <select name="unidad">${['ha', 'm²', 'cuadras', 'fanegadas', 'plantas'].map((u) => `<option${u === (l.unidad || 'ha') ? ' selected' : ''}>${u}</option>`).join('')}</select></span></label>
+      <label>Variedad <small>(opcional)</small><input name="variedad" value="${esc(l.variedad || '')}"></label>
+      <label>Fecha de siembra / trasplante<input name="siembra" type="date" value="${esc(l.siembra || '')}"></label>
+    </div>
+    <button type="button" class="btn chico peligro quitar-lote">Quitar cultivo</button>
+  </fieldset>`;
+}
+
+function formAgricultor(id) {
+  const a = id ? S.agricultor(id) : null;
+  if (id && !a) { location.hash = '#/agricultores'; return; }
+  const aj = S.cargar().ajustes;
+  const x = a || { pais: aj.pais, lotes: [{}] };
+  main.innerHTML = `
+    <h1>${a ? 'Editar agricultor' : 'Nuevo agricultor'}</h1>
+    <form id="f" class="tarjeta formulario" novalidate>
+      <div class="rejilla">
+        <label>Nombre completo *<input name="nombre" required value="${esc(x.nombre || '')}" autocomplete="off"></label>
+        <label>Número de cédula *<input name="cedula" required inputmode="numeric" value="${esc(x.cedula || '')}" autocomplete="off"></label>
+        <label>Número de celular<input name="celular" type="tel" inputmode="tel" value="${esc(x.celular || '')}" placeholder="099 123 4567"></label>
+        <label>País<select name="pais">${opts({ Ecuador: 'Ecuador', Colombia: 'Colombia' }, x.pais)}</select></label>
+        <label class="ancho">Ubicación (vereda, parroquia, municipio, provincia)<input name="ubicacion" value="${esc(x.ubicacion || '')}"></label>
+      </div>
+      <div class="gps">
+        <button type="button" class="btn" id="btn-gps">📍 Tomar ubicación GPS</button>
+        <span id="gps-txt" class="muted">${x.gps ? `Lat ${x.gps.lat.toFixed(6)}, Lng ${x.gps.lng.toFixed(6)}${x.gps.precision ? ` (±${Math.round(x.gps.precision)} m)` : ''} · <a href="${linkMapa(x.gps)}" target="_blank" rel="noopener">Ver en mapa</a>` : 'Sin ubicación GPS. Tómela estando en la finca.'}</span>
+      </div>
+      <h3>Cultivos y extensión</h3>
+      <div id="lotes">${(x.lotes?.length ? x.lotes : [{}]).map(filaLote).join('')}</div>
+      <button type="button" class="btn chico" id="mas-lote">＋ Agregar otro cultivo / lote</button>
+      <label class="ancho">Notas<textarea name="notas" rows="2">${esc(x.notas || '')}</textarea></label>
+      <p id="err" class="error" role="alert"></p>
+      <div class="pie-form">
+        <button class="btn primario" type="submit">Guardar</button>
+        <a class="btn" href="${a ? '#/agricultor/' + a.id : '#/agricultores'}">Cancelar</a>
+        ${a ? '<button type="button" class="btn peligro" id="borrar">Eliminar agricultor</button>' : ''}
+      </div>
+    </form>`;
+  let gps = x.gps || null;
+  $('#mas-lote').onclick = () => $('#lotes').insertAdjacentHTML('beforeend', filaLote({}));
+  $('#lotes').addEventListener('click', (e) => {
+    if (!e.target.closest('.quitar-lote')) return;
+    if ($$('#lotes .lote').length === 1) { toast('Debe quedar al menos un cultivo'); return; }
+    const fs = e.target.closest('.lote');
+    if (fs.dataset.id && S.cargar().aplicaciones.some((ap) => ap.loteId === fs.dataset.id) && !confirm('Este cultivo tiene aplicaciones registradas. ¿Quitarlo de todos modos? (las aplicaciones se conservan)')) return;
+    fs.remove();
+  });
+  $('#btn-gps').onclick = () => {
+    if (!navigator.geolocation) { toast('Este dispositivo no permite tomar la ubicación', 'error'); return; }
+    $('#gps-txt').textContent = 'Buscando señal GPS…';
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        gps = { lat: p.coords.latitude, lng: p.coords.longitude, precision: p.coords.accuracy, fecha: new Date().toISOString() };
+        $('#gps-txt').innerHTML = `Lat ${gps.lat.toFixed(6)}, Lng ${gps.lng.toFixed(6)} (±${Math.round(gps.precision)} m) · <a href="${linkMapa(gps)}" target="_blank" rel="noopener">Ver en mapa</a>`;
+      },
+      (er) => { $('#gps-txt').textContent = er.code === 1 ? 'Permiso de ubicación negado. Actívelo en el navegador.' : 'No se pudo obtener la ubicación. Intente al aire libre.'; },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+    );
+  };
+  if (a) $('#borrar').onclick = () => {
+    if (!confirm(`¿Eliminar a ${a.nombre} con todo su historial? Esta acción no se puede deshacer.`)) return;
+    S.borrarAgricultor(a.id); toast('Agricultor eliminado'); location.hash = '#/agricultores';
+  };
+  $('#f').onsubmit = (e) => {
+    e.preventDefault();
+    const f = e.target, v = (n) => f.elements[n].value.trim();
+    const cedula = v('cedula').replace(/\s/g, '');
+    if (!v('nombre') || !cedula) { $('#err').textContent = 'Escriba el nombre y el número de cédula.'; return; }
+    const dup = S.cargar().agricultores.find((o) => o.id !== a?.id && String(o.cedula).replace(/\D/g, '') === cedula.replace(/\D/g, ''));
+    if (dup) { $('#err').innerHTML = `Ya existe un agricultor con esa cédula: <a href="#/agricultor/${dup.id}">${esc(dup.nombre)}</a>.`; return; }
+    const lotes = $$('#lotes .lote').map((fs) => {
+      const g = (n) => fs.querySelector(`[name=${n}]`).value.trim();
+      return { id: fs.dataset.id || S.uid(), cultivo: g('cultivo'), nombre: g('lnombre'), extension: g('extension') ? Number(g('extension')) : null, unidad: g('unidad'), variedad: g('variedad'), siembra: g('siembra') };
+    });
+    const nuevo = { ...(a || {}), nombre: v('nombre'), cedula, celular: v('celular'), pais: v('pais'), ubicacion: v('ubicacion'), gps, lotes, notas: v('notas') };
+    const nid = S.guardarAgricultor(nuevo);
+    toast('Agricultor guardado', 'ok');
+    location.hash = `#/agricultor/${nid}`;
+  };
+}
+
+/* Línea de tiempo agrupada por semana (aplicaciones + seguimientos). */
+function historialSemanal(agId) {
+  const d = S.cargar(), ag = S.agricultor(agId);
+  const ev = [
+    ...d.aplicaciones.filter((a) => a.agricultorId === agId).map((a) => ({ t: 'apl', f: a.fecha, o: a })),
+    ...d.seguimientos.filter((s) => s.agricultorId === agId).map((s) => ({ t: 'seg', f: s.fecha, o: s })),
+  ].sort((x, y) => y.f.localeCompare(x.f) || (y.o.creado || '').localeCompare(x.o.creado || ''));
+  if (!ev.length) return '<p class="vacio">Sin registros todavía. Use «Registrar aplicación» o «Seguimiento semanal».</p>';
+  const grupos = new Map();
+  ev.forEach((e) => { const s = C.semanaISO(e.f); if (!grupos.has(s.clave)) grupos.set(s.clave, { s, items: [] }); grupos.get(s.clave).items.push(e); });
+  return [...grupos.values()].map(({ s, items }) => `
+    <section class="semana-bloque">
+      <h3>Semana ${s.semana} · ${s.anio} <small>${esc(C.rangoSemana(s))}</small></h3>
+      ${items.map((e) => {
+        const l = S.lote(ag, e.o.loteId);
+        if (e.t === 'apl') {
+          const a = e.o, p = C.proximaFecha(a);
+          return `<a class="evento apl" href="#/aplicacion/${a.id}"><span class="ico">💧</span><span>
+            <b>${esc(C.fechaCorta(a.fecha))} · ${esc(TIPOS[a.tipo].split(' (')[0])}${a.problema && a.tipo === 'proteccion' ? ' · ' + esc(PROBLEMAS[a.problema]) : ''}</b>
+            <small>${esc(nombreLote(l))}</small>
+            <small>${esc(resumenProductos(a))} ${C.gruposDe(a).map(chip).join('')}</small>
+            <small class="muted">${esc(FRECUENCIAS[a.frecuencia]?.t || '')}${p ? ` · próxima: ${esc(C.fechaCorta(p))}` : ' · fin del programa'}${a.tecnico ? ` · ${esc(a.tecnico)}` : ''}</small></span></a>`;
+        }
+        const s2 = e.o;
+        return `<a class="evento seg" href="#/seguimiento/${s2.id}"><span class="ico">📝</span><span>
+          <b>${esc(C.fechaCorta(s2.fecha))} · Seguimiento · estado ${esc(s2.estado || '—')}</b>
+          <small>${esc(nombreLote(l))}${s2.etapa ? ' · ' + esc(s2.etapa) : ''}</small>
+          ${s2.problemas ? `<small>Observado: ${esc(s2.problemas)}${s2.incidencia ? ` (${esc(s2.incidencia)} %)` : ''}</small>` : ''}
+          ${s2.observaciones ? `<small class="muted">${esc(s2.observaciones)}</small>` : ''}</span></a>`;
+      }).join('')}
+    </section>`).join('');
+}
+
+function fichaAgricultor(id) {
+  const a = S.agricultor(id);
+  if (!a) { location.hash = '#/agricultores'; return; }
+  const ag = C.agenda(S.cargar().aplicaciones.filter((x) => x.agricultorId === id), hoy());
+  const total = (a.lotes || []).filter((l) => l.unidad === 'ha').reduce((s, l) => s + (Number(l.extension) || 0), 0);
+  main.innerHTML = `
+    <a class="volver" href="#/agricultores">← Agricultores</a>
+    <div class="titulo"><h1>${esc(a.nombre)}</h1><a class="btn chico" href="#/agricultor/${id}/editar">✏️ Editar</a></div>
+    <div class="tarjeta datos">
+      <div><span>Cédula</span><b>${esc(a.cedula)}</b></div>
+      <div><span>Celular</span><b>${a.celular ? `<a href="tel:${esc(a.celular)}">${esc(a.celular)}</a>` : '—'}</b></div>
+      <div><span>Ubicación</span><b>${esc(a.ubicacion || '—')}${a.pais ? `, ${esc(a.pais)}` : ''}</b></div>
+      <div><span>GPS</span><b>${a.gps ? `<a href="${linkMapa(a.gps)}" target="_blank" rel="noopener">📍 ${a.gps.lat.toFixed(5)}, ${a.gps.lng.toFixed(5)}</a>` : '—'}</b></div>
+      ${total ? `<div><span>Extensión total</span><b>${total.toLocaleString('es')} ha</b></div>` : ''}
+      ${a.notas ? `<div class="ancho"><span>Notas</span><b>${esc(a.notas)}</b></div>` : ''}
+    </div>
+    <h2>Cultivos</h2>
+    <div class="lotes-lista">${(a.lotes || []).map((l) => {
+      const pend = ag.filter((x) => x.apl.loteId === l.id);
+      return `<article class="tarjeta lote-t">
+        <b>${esc(l.cultivo)}${l.nombre ? ` · ${esc(l.nombre)}` : ''}</b>
+        <small>${l.extension ? `${esc(l.extension)} ${esc(l.unidad || 'ha')}` : 'Extensión sin registrar'}${l.variedad ? ` · ${esc(l.variedad)}` : ''}${l.siembra ? ` · sembrado ${esc(C.fechaCorta(l.siembra))} (${C.difDias(l.siembra, hoy())} días)` : ''}</small>
+        ${pend.map((x) => `<small class="etq ${ESTADOS[x.estado][1]}">Próxima ${esc(TIPOS[x.apl.tipo].split(' (')[0].toLowerCase())}: ${esc(C.fechaLarga(x.proxima))}</small>`).join('')}
+        <div class="acc">
+          <a class="btn chico primario" href="#/aplicacion/nueva?ag=${id}&lote=${l.id}">💧 Aplicación</a>
+          <a class="btn chico" href="#/seguimiento/nuevo?ag=${id}&lote=${l.id}">📝 Seguimiento</a>
+          <a class="btn chico" href="#/rotacion?ag=${id}&lote=${l.id}">🔄 Rotación</a>
+        </div></article>`;
+    }).join('')}</div>
+    <h2>Historial semanal</h2>
+    ${historialSemanal(id)}`;
+}
+
+/* ============================================================ Aplicación */
+function filaProducto(p = {}) {
+  const ref = p.ref || '';
+  return `<div class="prod" data-ref="${esc(ref)}">
+    <select name="ref" aria-label="Producto">${productoOpts(ref)}</select>
+    <input name="otro" placeholder="Nombre comercial e ingrediente activo" value="${esc(ref === 'x' ? p.nombre : '')}" ${ref === 'x' ? '' : 'hidden'}>
+    <select name="grupo" aria-label="Grupo de modo de acción" ${ref === 'x' ? '' : 'hidden'}>${grupoOpts(ref === 'x' ? (p.grupos || [])[0] : '')}</select>
+    <input name="dosis" placeholder="Dosis (ej. 100 cc / 200 L)" value="${esc(p.dosis || '')}">
+    <button type="button" class="btn-icono quitar-prod" aria-label="Quitar producto">✕</button>
+  </div>`;
+}
+const leerProductos = () => $$('#prods .prod').map((r) => {
+  const ref = r.querySelector('[name=ref]').value, dosis = r.querySelector('[name=dosis]').value.trim();
+  if (!ref) return null;
+  if (ref === 'x') {
+    const nombre = r.querySelector('[name=otro]').value.trim(), g = r.querySelector('[name=grupo]').value;
+    return nombre ? { ref, nombre, ingrediente: '', grupos: g ? [g] : [], dosis } : null;
+  }
+  return { ...C.describirRef(ref), dosis };
+}).filter(Boolean);
+
+function selectorAgricultorLote(agId, loteId) {
+  const d = S.cargar();
+  const ag = S.agricultor(agId);
+  return `
+    <label>Agricultor *<select name="ag" required><option value="">— Elegir —</option>${[...d.agricultores].sort((x, y) => x.nombre.localeCompare(y.nombre)).map((a) => `<option value="${a.id}"${a.id === agId ? ' selected' : ''}>${esc(a.nombre)} · ${esc(a.cedula)}</option>`).join('')}</select></label>
+    <label>Cultivo / lote *<select name="lote" required>${(ag?.lotes || []).map((l) => `<option value="${l.id}"${l.id === loteId ? ' selected' : ''}>${esc(nombreLote(l))}</option>`).join('')}</select></label>`;
+}
+function enlazarAgLote(f, alCambiar) {
+  f.elements.ag.addEventListener('change', () => {
+    const ag = S.agricultor(f.elements.ag.value);
+    f.elements.lote.innerHTML = (ag?.lotes || []).map((l) => `<option value="${l.id}">${esc(nombreLote(l))}</option>`).join('');
+    alCambiar?.();
+  });
+  f.elements.lote.addEventListener('change', () => alCambiar?.());
+}
+
+function formAplicacion(id) {
+  const d = S.cargar(), p = params();
+  const a = id ? d.aplicaciones.find((x) => x.id === id) : null;
+  if (id && !a) { location.hash = '#/'; return; }
+  if (!d.agricultores.length) { main.innerHTML = '<h1>Registrar aplicación</h1><p class="vacio">Primero registre un agricultor. <a href="#/agricultor/nuevo">Nuevo agricultor</a></p>'; return; }
+  const desde = p.get('desde') ? d.aplicaciones.find((x) => x.id === p.get('desde')) : null;
+  const x = a || {
+    agricultorId: p.get('ag') || '', loteId: p.get('lote') || '', fecha: hoy(), tipo: p.get('tipo') || desde?.tipo || 'proteccion',
+    problema: desde?.problema || 'hongos', frecuencia: desde?.frecuencia || '', dias: desde?.dias || '', tecnico: d.ajustes.tecnico,
+    agua: desde?.agua || '', productos: [{}],
+  };
+  main.innerHTML = `
+    <h1>${a ? 'Aplicación registrada' : 'Registrar aplicación'}</h1>
+    <form id="f" class="tarjeta formulario" novalidate>
+      <div class="rejilla">
+        ${selectorAgricultorLote(x.agricultorId, x.loteId)}
+        <label>Fecha de aplicación *<input name="fecha" type="date" required value="${esc(x.fecha)}"></label>
+        <label>Tipo<select name="tipo">${opts(TIPOS, x.tipo)}</select></label>
+        <label id="lbl-prob">Problema a controlar<select name="problema">${opts(PROBLEMAS, x.problema)}</select></label>
+        <label>Agua (litros)<input name="agua" type="number" min="0" inputmode="numeric" value="${esc(x.agua || '')}" placeholder="200"></label>
+      </div>
+      <h3>Productos aplicados</h3>
+      <div id="prods">${(x.productos?.length ? x.productos : [{}]).map(filaProducto).join('')}</div>
+      <button type="button" class="btn chico" id="mas-prod">＋ Agregar producto a la mezcla</button>
+      <div id="aviso-rot"></div>
+      <h3>Frecuencia recomendada por el técnico</h3>
+      <div class="rejilla">
+        <label>Repetir<select name="frecuencia">${opts(FRECUENCIAS, x.frecuencia)}</select></label>
+        <label id="lbl-dias">Cada cuántos días<input name="dias" type="number" min="1" max="365" value="${esc(x.dias || '')}"></label>
+        <label>Recomendado por<input name="tecnico" value="${esc(x.tecnico || '')}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="sinProxima" ${x.sinProxima ? 'checked' : ''}> Es la última de este programa (no programar la siguiente)</label>
+      <p id="sug" class="muted"></p>
+      <div id="prox" class="proxima"></div>
+      <label class="ancho">Notas (clima, carencia, observaciones)<textarea name="notas" rows="2">${esc(x.notas || '')}</textarea></label>
+      <p id="err" class="error" role="alert"></p>
+      <div class="pie-form">
+        <button class="btn primario" type="submit">${a ? 'Guardar cambios' : 'Guardar aplicación'}</button>
+        <a class="btn" href="javascript:history.back()">Cancelar</a>
+        ${a ? '<button type="button" class="btn peligro" id="borrar">Eliminar</button>' : ''}
+      </div>
+    </form>`;
+  const f = $('#f');
+  let frecTocada = !!x.frecuencia;
+  const actual = () => {
+    const ag = S.agricultor(f.elements.ag.value), l = S.lote(ag, f.elements.lote.value);
+    const tipo = f.elements.tipo.value;
+    $('#lbl-prob').hidden = tipo !== 'proteccion';
+    const sug = C.frecuenciaSugerida(l?.cultivo, tipo);
+    if (!frecTocada) f.elements.frecuencia.value = sug;
+    $('#sug').textContent = l ? `Sugerencia para ${l.cultivo.toLowerCase()} (${tipo === 'proteccion' ? 'protección' : 'nutrición'}): ${FRECUENCIAS[sug].t.toLowerCase()}. El técnico puede cambiarla.` : '';
+    $('#lbl-dias').hidden = f.elements.frecuencia.value !== 'personalizada';
+    const borr = { fecha: f.elements.fecha.value, frecuencia: f.elements.frecuencia.value, dias: f.elements.dias.value, sinProxima: f.elements.sinProxima.checked };
+    const prox = borr.fecha ? C.proximaFecha(borr) : null;
+    $('#prox').innerHTML = borr.sinProxima ? '<b>Fin del programa:</b> no se programará otra aplicación.' : prox ? `📅 Próxima aplicación: <b>${esc(C.fechaLarga(prox))}</b> (${C.diasDeFrecuencia(borr.frecuencia, borr.dias)} días)` : 'Indique la fecha y la frecuencia para calcular la próxima aplicación.';
+    // Aviso de rotación en vivo
+    const prods = leerProductos(), gs = [...new Set(prods.flatMap((q) => q.grupos))];
+    const previas = S.cargar().aplicaciones.filter((o) => o.id !== a?.id && o.loteId === f.elements.lote.value && o.tipo === 'proteccion' && o.fecha <= (borr.fecha || hoy())).sort((m, n) => n.fecha.localeCompare(m.fecha));
+    const choque = previas[0] ? gs.filter((g) => !LOW_RISK(g) && C.gruposDe(previas[0]).includes(g)) : [];
+    $('#aviso-rot').innerHTML = tipo === 'proteccion' && choque.length
+      ? `<div class="alerta alta">⚠️ Repite ${choque.map(chip).join(' ')} (${esc(choque.map((g) => MOA[g]).join(', '))}) de la aplicación anterior (${esc(C.fechaCorta(previas[0].fecha))}: ${esc(resumenProductos(previas[0]))}). Conviene rotar a otro modo de acción. <a href="#/rotacion?ag=${f.elements.ag.value}&lote=${f.elements.lote.value}">Ver opciones</a></div>`
+      : gs.length ? `<p class="muted">Modos de acción de la mezcla: ${gs.map(chip).join(' ')}</p>` : '';
+  };
+  enlazarAgLote(f, actual);
+  f.elements.frecuencia.addEventListener('change', () => { frecTocada = true; });
+  f.addEventListener('input', actual);
+  f.addEventListener('change', (e) => {
+    if (e.target.name === 'ref') {
+      const r = e.target.closest('.prod'), otro = e.target.value === 'x';
+      r.querySelector('[name=otro]').hidden = !otro; r.querySelector('[name=grupo]').hidden = !otro;
+    }
+    actual();
+  });
+  $('#mas-prod').onclick = () => { $('#prods').insertAdjacentHTML('beforeend', filaProducto()); };
+  $('#prods').addEventListener('click', (e) => { if (e.target.closest('.quitar-prod')) { if ($$('#prods .prod').length > 1) e.target.closest('.prod').remove(); else e.target.closest('.prod').outerHTML = filaProducto(); actual(); } });
+  if (a) $('#borrar').onclick = () => { if (confirm('¿Eliminar esta aplicación?')) { S.borrar('aplicaciones', a.id); toast('Aplicación eliminada'); location.hash = `#/agricultor/${a.agricultorId}`; } };
+  actual();
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = (n) => f.elements[n].value.trim();
+    const productos = leerProductos();
+    if (!v('ag') || !v('lote')) { $('#err').textContent = 'Elija el agricultor y el cultivo.'; return; }
+    if (!v('fecha')) { $('#err').textContent = 'Indique la fecha.'; return; }
+    if (!productos.length) { $('#err').textContent = 'Agregue al menos un producto.'; return; }
+    if (v('frecuencia') === 'personalizada' && !C.diasDeFrecuencia('personalizada', v('dias')) && !f.elements.sinProxima.checked) { $('#err').textContent = 'Indique cada cuántos días (1 a 365).'; return; }
+    const reg = {
+      ...(a || {}), agricultorId: v('ag'), loteId: v('lote'), fecha: v('fecha'), tipo: v('tipo'),
+      problema: v('tipo') === 'proteccion' ? v('problema') : '', agua: v('agua') ? Number(v('agua')) : null, productos,
+      frecuencia: v('frecuencia'), dias: v('frecuencia') === 'personalizada' ? Number(v('dias')) : null,
+      tecnico: v('tecnico'), sinProxima: f.elements.sinProxima.checked, notas: v('notas'),
+    };
+    S.guardarAplicacion(reg);
+    const prox = C.proximaFecha(reg);
+    toast(prox ? `Guardada. Próxima aplicación: ${C.fechaLarga(prox)}` : 'Aplicación guardada', 'ok');
+    location.hash = `#/agricultor/${reg.agricultorId}`;
+  };
+}
+
+/* ============================================================ Seguimiento semanal */
+const ETAPAS = ['Semillero / vivero', 'Trasplante / establecimiento', 'Crecimiento vegetativo', 'Floración', 'Cuajado / fructificación', 'Llenado / engorde', 'Cosecha', 'Poscosecha / renovación'];
+function formSeguimiento(id) {
+  const d = S.cargar(), p = params();
+  const s = id ? d.seguimientos.find((x) => x.id === id) : null;
+  if (id && !s) { location.hash = '#/'; return; }
+  if (!d.agricultores.length) { main.innerHTML = '<h1>Seguimiento semanal</h1><p class="vacio">Primero registre un agricultor. <a href="#/agricultor/nuevo">Nuevo agricultor</a></p>'; return; }
+  const x = s || { agricultorId: p.get('ag') || '', loteId: p.get('lote') || '', fecha: hoy(), estado: 'Bueno' };
+  main.innerHTML = `
+    <h1>Seguimiento semanal</h1>
+    <p class="muted">Registro de la visita de la semana: estado del cultivo y lo observado. Queda en el historial semanal del agricultor.</p>
+    <form id="f" class="tarjeta formulario" novalidate>
+      <div class="rejilla">
+        ${selectorAgricultorLote(x.agricultorId, x.loteId)}
+        <label>Fecha de la visita<input name="fecha" type="date" value="${esc(x.fecha)}"></label>
+        <label>Estado general<select name="estado">${['Bueno', 'Regular', 'Malo'].map((e) => `<option${e === x.estado ? ' selected' : ''}>${e}</option>`).join('')}</select></label>
+        <label>Etapa del cultivo<select name="etapa"><option value="">—</option>${ETAPAS.map((e) => `<option${e === x.etapa ? ' selected' : ''}>${e}</option>`).join('')}</select></label>
+        <label>Plagas o enfermedades observadas<input name="problemas" value="${esc(x.problemas || '')}" placeholder="Ej. tizón tardío, trips"></label>
+        <label>Incidencia aproximada (%)<input name="incidencia" type="number" min="0" max="100" value="${esc(x.incidencia ?? '')}"></label>
+      </div>
+      <label class="ancho">Observaciones<textarea name="observaciones" rows="3">${esc(x.observaciones || '')}</textarea></label>
+      <label class="ancho">Recomendaciones dadas<textarea name="recomendaciones" rows="2">${esc(x.recomendaciones || '')}</textarea></label>
+      <p id="err" class="error" role="alert"></p>
+      <div class="pie-form">
+        <button class="btn primario" type="submit">Guardar seguimiento</button>
+        <a class="btn" href="javascript:history.back()">Cancelar</a>
+        ${s ? '<button type="button" class="btn peligro" id="borrar">Eliminar</button>' : ''}
+      </div>
+    </form>`;
+  const f = $('#f');
+  enlazarAgLote(f);
+  if (s) $('#borrar').onclick = () => { if (confirm('¿Eliminar este seguimiento?')) { S.borrar('seguimientos', s.id); location.hash = `#/agricultor/${s.agricultorId}`; } };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const v = (n) => f.elements[n].value.trim();
+    if (!v('ag') || !v('lote')) { $('#err').textContent = 'Elija el agricultor y el cultivo.'; return; }
+    const reg = { ...(s || {}), agricultorId: v('ag'), loteId: v('lote'), fecha: v('fecha') || hoy(), estado: v('estado'), etapa: v('etapa'), problemas: v('problemas'), incidencia: v('incidencia') ? Number(v('incidencia')) : null, observaciones: v('observaciones'), recomendaciones: v('recomendaciones') };
+    S.guardarSeguimiento(reg);
+    toast('Seguimiento guardado', 'ok');
+    location.hash = `#/agricultor/${reg.agricultorId}`;
+  };
+}
+
+/* ============================================================ Resumen de la semana (todos los agricultores) */
+function semana() {
+  const d = S.cargar();
+  const base = params().get('f') || hoy();
+  const s = C.semanaISO(base);
+  const en = (f) => f >= s.lunes && f <= s.domingo;
+  const apl = d.aplicaciones.filter((a) => en(a.fecha)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const seg = d.seguimientos.filter((a) => en(a.fecha)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const prog = C.agenda(d.aplicaciones, hoy()).filter((x) => en(x.proxima));
+  const fila = (a, ico, txt, href) => { const ag = S.agricultor(a.agricultorId); return ag ? `<a class="evento" href="${href}"><span class="ico">${ico}</span><span><b>${esc(C.fechaCorta(a.fecha))} · ${esc(ag.nombre)}</b><small>${esc(nombreLote(S.lote(ag, a.loteId)))}</small><small class="muted">${esc(txt)}</small></span></a>` : ''; };
+  main.innerHTML = `
+    <h1>Historial de la semana</h1>
+    <div class="nav-semana">
+      <a class="btn chico" href="#/semana?f=${C.sumarDias(s.lunes, -7)}">← Anterior</a>
+      <b>Semana ${s.semana} · ${s.anio}<small>${esc(C.rangoSemana(s))}</small></b>
+      <a class="btn chico" href="#/semana?f=${C.sumarDias(s.lunes, 7)}">Siguiente →</a>
+    </div>
+    <div class="cifras"><div><b>${apl.length}</b><span>Aplicaciones hechas</span></div><div><b>${seg.length}</b><span>Seguimientos</span></div><div><b>${prog.length}</b><span>Programadas</span></div><div><b>${new Set([...apl, ...seg].map((x) => x.agricultorId)).size}</b><span>Agricultores atendidos</span></div></div>
+    <h2>Programadas para esta semana</h2>
+    ${prog.length ? prog.map(tarjetaAgenda).join('') : '<p class="vacio">Nada programado.</p>'}
+    <h2>Aplicaciones registradas</h2>
+    ${apl.length ? apl.map((a) => fila(a, '💧', resumenProductos(a), `#/aplicacion/${a.id}`)).join('') : '<p class="vacio">Ninguna.</p>'}
+    <h2>Seguimientos</h2>
+    ${seg.length ? seg.map((a) => fila(a, '📝', `Estado ${a.estado}${a.problemas ? ' · ' + a.problemas : ''}`, `#/seguimiento/${a.id}`)).join('') : '<p class="vacio">Ninguno.</p>'}
+    <div class="pie-form"><button class="btn" id="csv">⬇️ Descargar la semana (Excel / CSV)</button></div>`;
+  $('#csv').onclick = () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const filas = [['Tipo', 'Fecha', 'Agricultor', 'Cédula', 'Cultivo', 'Detalle', 'Grupos', 'Próxima']];
+    apl.forEach((a) => { const ag = S.agricultor(a.agricultorId); filas.push(['Aplicación', a.fecha, ag?.nombre, ag?.cedula, S.lote(ag, a.loteId)?.cultivo, resumenProductos(a), C.gruposDe(a).join(' '), C.proximaFecha(a) || '']); });
+    seg.forEach((a) => { const ag = S.agricultor(a.agricultorId); filas.push(['Seguimiento', a.fecha, ag?.nombre, ag?.cedula, S.lote(ag, a.loteId)?.cultivo, `${a.estado}; ${a.problemas || ''}; ${a.observaciones || ''}`, '', '']); });
+    descargar(`semana-${s.clave}.csv`, '﻿' + filas.map((r) => r.map(q).join(';')).join('\r\n'), 'text/csv');
+  };
+}
+
+function descargar(nombre, texto, tipo) {
+  const url = URL.createObjectURL(new Blob([texto], { type: tipo }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: nombre });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ============================================================ Rotación (local + IA) */
+function rotacion() {
+  const d = S.cargar(), p = params();
+  if (!d.agricultores.length) { main.innerHTML = '<h1>Rotación de ingredientes activos</h1><p class="vacio">Primero registre un agricultor y sus aplicaciones.</p>'; return; }
+  main.innerHTML = `
+    <h1>Rotación de ingredientes activos</h1>
+    <p class="muted">Analiza las aplicaciones registradas del lote, detecta repeticiones del mismo modo de acción (FRAC / IRAC) y propone con qué rotar. El análisis local funciona sin internet; el plan con IA necesita internet y la clave en Ajustes.</p>
+    <form id="f" class="tarjeta formulario">
+      <div class="rejilla">
+        ${selectorAgricultorLote(p.get('ag') || '', p.get('lote') || '')}
+        <label>Problema<select name="problema">${opts(PROBLEMAS, p.get('prob') || 'hongos')}</select></label>
+        <label>Aplicaciones a planear<select name="n">${[2, 3, 4, 6].map((n) => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+    </form>
+    <div id="local"></div>
+    <section class="tarjeta ia">
+      <h2>🤖 Plan con inteligencia artificial</h2>
+      <p class="muted">Usa Claude (Anthropic) con el historial de este lote, el catálogo y las alertas de arriba. Es una guía para el técnico: confirme siempre el registro del producto en el país, la dosis de la etiqueta y el periodo de carencia.</p>
+      <label class="check"><input type="checkbox" id="web" checked> Buscar en internet las marcas comerciales disponibles en el país (más lento)</label>
+      <button class="btn primario" id="btn-ia" type="button">Generar plan con IA</button>
+      <div id="ia-out"></div>
+    </section>`;
+  const f = $('#f');
+  let ctxActual = null;
+  const pintar = () => {
+    const ag = S.agricultor(f.elements.ag.value), l = S.lote(ag, f.elements.lote.value);
+    const problema = f.elements.problema.value;
+    if (!ag || !l) { $('#local').innerHTML = '<p class="vacio">Elija el agricultor y el cultivo.</p>'; ctxActual = null; return; }
+    const hist = d.aplicaciones.filter((a) => a.loteId === l.id).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || '').localeCompare(a.creado || ''));
+    const r = C.rotacion({ historial: hist, problema });
+    const sig = C.agenda(hist.filter((a) => a.tipo === 'proteccion'), hoy())[0];
+    const frec = hist.find((a) => a.tipo === 'proteccion')?.frecuencia || C.frecuenciaSugerida(l.cultivo, 'proteccion');
+    const dias = C.diasDeFrecuencia(frec, hist.find((a) => a.tipo === 'proteccion')?.dias) || 7;
+    ctxActual = {
+      pais: ag.pais || d.ajustes.pais, ubicacion: ag.ubicacion, cultivo: l.cultivo, variedad: l.variedad, extension: l.extension ? `${l.extension} ${l.unidad}` : 'sin dato',
+      dias_desde_siembra: l.siembra ? C.difDias(l.siembra, hoy()) : null, problema: PROBLEMAS[problema], numero_aplicaciones: Number(f.elements.n.value),
+      hoy: hoy(), proxima_aplicacion_programada: sig?.proxima || hoy(), intervalo_dias: dias,
+      historial_aplicaciones: hist.slice(0, 10).map((a) => ({ fecha: a.fecha, tipo: TIPOS[a.tipo], problema: a.problema ? PROBLEMAS[a.problema] : '', productos: (a.productos || []).map((q) => ({ nombre: q.nombre, ingrediente_activo: q.ingrediente, grupos: q.grupos, dosis: q.dosis })) })),
+      ultimos_seguimientos: d.seguimientos.filter((s) => s.loteId === l.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 3).map((s) => ({ fecha: s.fecha, estado: s.estado, etapa: s.etapa, observado: s.problemas, incidencia: s.incidencia })),
+      grupos_a_evitar_en_la_proxima: r.bloqueados, alertas_locales: r.alertas.map((x) => x.texto),
+      catalogo_agrobiolquim_disponible: r.catalogo.map((c) => ({ producto: c.nombre, ingrediente_activo: c.ingrediente, grupos: c.grupos })),
+    };
+    $('#local').innerHTML = `
+      <section class="tarjeta">
+        <h2>Análisis local</h2>
+        <p><b>Últimas aplicaciones de protección:</b></p>
+        ${r.ultimas.length ? r.ultimas.map((a) => `<p class="muted">${esc(C.fechaCorta(a.fecha))}: ${esc(resumenProductos(a))} ${C.gruposDe(a).map(chip).join(' ')}</p>`).join('') : '<p class="muted">No hay aplicaciones de protección registradas para este problema en este lote.</p>'}
+        ${sig ? `<p>📅 Próxima aplicación programada: <b>${esc(C.fechaLarga(sig.proxima))}</b></p>` : ''}
+        ${r.alertas.map((x) => `<div class="alerta ${x.nivel}">${x.nivel === 'info' ? '💡' : '⚠️'} ${esc(x.texto)}</div>`).join('')}
+        ${r.bloqueados.length ? `<p>Evite en la próxima aplicación: ${r.bloqueados.map(chip).join(' ')}</p>` : ''}
+        <h3>Productos del catálogo para rotar</h3>
+        <div class="recs">${r.catalogo.length ? r.catalogo.map((c) => `<div class="rec"><b>${esc(c.nombre)}</b> ${c.grupos.map(chip).join(' ')}<small>${esc(c.ingrediente)} · ${esc(c.como)}${c.principal ? '' : ' · uso complementario'}</small></div>`).join('') : '<p class="muted">No hay productos del catálogo con otro modo de acción para este problema.</p>'}</div>
+        ${r.evitar.length ? `<h3>Del catálogo, evitar ahora</h3>${r.evitar.map((c) => `<p class="muted">✕ <b>${esc(c.nombre)}</b>: repite ${c.choque.map(chip).join(' ')}</p>`).join('')}` : ''}
+        <h3>Ingredientes activos del mercado (otros grupos)</h3>
+        <div class="tabla-env"><table><thead><tr><th>Grupo</th><th>Modo de acción</th><th>Ingredientes activos</th></tr></thead><tbody>
+          ${r.mercado.map((m) => `<tr><td>${chip(m.grupo)}</td><td>${esc(m.modo)}</td><td>${esc(m.moleculas.join(', '))}</td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="nota">Orientativo, basado en los códigos FRAC/IRAC. No reemplaza la etiqueta: respete la dosis máxima, el número de aplicaciones permitidas y el periodo de carencia; verifique el registro ICA / Agrocalidad para el cultivo.</p>
+      </section>`;
+  };
+  enlazarAgLote(f, pintar);
+  f.addEventListener('change', pintar);
+  pintar();
+
+  $('#btn-ia').onclick = async () => {
+    if (!ctxActual) { toast('Elija el agricultor y el cultivo'); return; }
+    const key = S.claveIA();
+    if (!key) { $('#ia-out').innerHTML = '<div class="alerta media">Falta la clave de la IA. Agréguela en <a href="#/ajustes">Ajustes</a>.</div>'; return; }
+    const btn = $('#btn-ia'); btn.disabled = true; btn.textContent = 'Pensando… (puede tardar 1 a 2 minutos)';
+    $('#ia-out').innerHTML = '<p class="cargando">⏳ Analizando el historial y las opciones del mercado…</p>';
+    try {
+      const ia = await import('./ia.js');
+      const r = await ia.recomendar({ apiKey: key, ctx: ctxActual, buscarWeb: $('#web').checked, pais: ctxActual.pais });
+      $('#ia-out').innerHTML = pintarIA(r, ctxActual);
+      $('#copiar-ia')?.addEventListener('click', () => navigator.clipboard?.writeText($('#ia-res').innerText).then(() => toast('Plan copiado', 'ok')));
+    } catch (e) {
+      const ia = await import('./ia.js').catch(() => null);
+      $('#ia-out').innerHTML = `<div class="alerta alta">${esc(ia ? ia.mensajeError(e) : 'No se pudo cargar el módulo de IA (¿sin internet?).')}</div>`;
+    } finally { btn.disabled = false; btn.textContent = 'Generar plan con IA'; }
+  };
+}
+
+function pintarIA(r, ctx) {
+  const ag = S.agricultor($('#f').elements.ag.value);
+  const plan = (r.plan || []).map((x) => `<tr><td>${esc(x.orden)}</td><td>${esc(x.fecha_sugerida)}</td><td><b>${esc(x.producto)}</b><small>${esc(x.ingrediente_activo)}</small></td><td>${esc(x.grupo)}</td><td>${esc(x.dosis_referencia)}</td><td>${esc(x.motivo)}</td></tr>`).join('');
+  const texto = `Plan de rotación — ${ctx.cultivo} (${ctx.problema})\n${(r.plan || []).map((x) => `${x.orden}. ${x.fecha_sugerida}: ${x.producto} (${x.ingrediente_activo}, ${x.grupo}) — ${x.dosis_referencia}`).join('\n')}`;
+  return `<div id="ia-res">
+    <p>${esc(r.resumen)}</p>
+    ${(r.alertas || []).map((a) => `<div class="alerta media">⚠️ ${esc(a)}</div>`).join('')}
+    ${plan ? `<h3>Plan propuesto</h3><div class="tabla-env"><table><thead><tr><th>#</th><th>Fecha</th><th>Producto</th><th>Grupo</th><th>Dosis</th><th>Por qué</th></tr></thead><tbody>${plan}</tbody></table></div>` : ''}
+    ${(r.opciones_mercado || []).length ? `<h3>Mejores opciones del mercado</h3><div class="tabla-env"><table><thead><tr><th>Ingrediente activo</th><th>Grupo</th><th>Marcas de ejemplo</th><th>Nota</th></tr></thead><tbody>${r.opciones_mercado.map((o) => `<tr><td>${esc(o.ingrediente_activo)}</td><td>${esc(o.grupo)}</td><td>${esc(o.ejemplos_comerciales)}</td><td>${esc(o.nota)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${(r.buenas_practicas || []).length ? `<h3>Buenas prácticas</h3><ul>${r.buenas_practicas.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+    <p class="nota">Generado por IA. Debe validarlo el técnico antes de aplicarlo.</p>
+  </div>
+  <div class="pie-form">
+    <button class="btn chico" id="copiar-ia" type="button">📋 Copiar</button>
+    ${ag?.celular ? `<a class="btn chico wa" target="_blank" rel="noopener" href="${linkWA(ag.celular, ag.pais, texto)}">Enviar al agricultor por WhatsApp</a>` : ''}
+  </div>`;
+}
+
+/* ============================================================ Ajustes y respaldos */
+function ajustes() {
+  const aj = S.cargar().ajustes;
+  const k = S.claveIA();
+  main.innerHTML = `
+    <h1>Ajustes</h1>
+    <form id="f" class="tarjeta formulario">
+      <div class="rejilla">
+        <label>Técnico responsable (aparece en recordatorios)<input name="tecnico" value="${esc(aj.tecnico)}"></label>
+        <label>País por defecto<select name="pais">${opts({ Ecuador: 'Ecuador', Colombia: 'Colombia' }, aj.pais)}</select></label>
+      </div>
+      <button class="btn primario" type="submit">Guardar</button>
+    </form>
+    <section class="tarjeta formulario">
+      <h2>🤖 Inteligencia artificial</h2>
+      <p class="muted">Para el plan de rotación con IA se necesita una clave de la API de Anthropic (Claude). Se crea en <b>console.anthropic.com</b> → API Keys, y el consumo se paga allí. La clave se guarda <b>solo en este dispositivo</b> y nunca se incluye en los respaldos. Úsela solo en sus propios equipos.</p>
+      <label>Clave de la API<input id="clave" type="password" autocomplete="off" placeholder="sk-ant-..." value="${k ? '••••••••' + esc(k.slice(-4)) : ''}"></label>
+      <div class="pie-form"><button class="btn primario" id="g-clave" type="button">Guardar clave</button>${k ? '<button class="btn peligro" id="b-clave" type="button">Quitar clave</button>' : ''}</div>
+    </section>
+    <section class="tarjeta formulario">
+      <h2>💾 Respaldos</h2>
+      <p class="muted">Los datos se guardan en este navegador. Descargue un respaldo con frecuencia y úselo para pasar los datos a otro celular o computador.</p>
+      <div class="pie-form">
+        <button class="btn primario" id="desc" type="button">⬇️ Descargar respaldo</button>
+        <label class="btn">⬆️ Restaurar (combinar)<input type="file" id="rest-c" accept=".json,application/json" hidden></label>
+        <label class="btn peligro">Restaurar (reemplazar todo)<input type="file" id="rest-r" accept=".json,application/json" hidden></label>
+      </div>
+    </section>`;
+  $('#f').onsubmit = (e) => { e.preventDefault(); S.guardarAjustes({ tecnico: e.target.tecnico.value.trim(), pais: e.target.pais.value }); toast('Ajustes guardados', 'ok'); };
+  $('#g-clave').onclick = () => { const v = $('#clave').value.trim(); if (!v || v.startsWith('••')) { toast('Pegue la clave completa'); return; } S.guardarClaveIA(v); toast('Clave guardada en este dispositivo', 'ok'); ajustes(); };
+  $('#b-clave')?.addEventListener('click', () => { S.guardarClaveIA(''); toast('Clave eliminada'); ajustes(); });
+  $('#desc').onclick = () => descargar(`asistente-agrobiolquim-${hoy()}.json`, S.respaldo(), 'application/json');
+  const rest = (modo) => async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    if (modo === 'reemplazar' && !confirm('Esto borrará los datos actuales de este dispositivo y los cambiará por los del archivo. ¿Continuar?')) return;
+    try { S.restaurar(await file.text(), modo); toast('Respaldo restaurado', 'ok'); location.hash = '#/'; } catch (er) { toast(er.message, 'error'); }
+  };
+  $('#rest-c').onchange = rest('combinar');
+  $('#rest-r').onchange = rest('reemplazar');
+}
+
+/* ============================================================ Arranque */
+$('#menu-btn').onclick = () => { const ab = document.body.classList.toggle('nav-abierta'); $('#menu-btn').setAttribute('aria-expanded', ab); };
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+ruta();

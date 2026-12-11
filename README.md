@@ -24,6 +24,9 @@ Sitio estático (un solo `index.html`, sin dependencias de compilación). Se pue
 ## Facturación y plantulación
 Aplicación interna en `facturacion/` (clientes, ventas Colombia/Ecuador, venta de plantas, recibos de anticipo, PDF, historial y respaldos). Instrucciones en `facturacion/README.md`.
 
+## Asistente Agrobiolquim
+Aplicación de campo en `asistente/`: agricultores (cédula, celular, GPS, cultivos y extensión), aplicaciones con próxima fecha automática (semanal, quincenal, mensual), historial semanal, búsqueda rápida y rotación de ingredientes activos con IA. Instrucciones en `asistente/README.md`.
+
 ## Estructura
 - `assets/productos/` — imagen de cada envase (`.webp`); `assets/productos/mini/` — versión liviana para el catálogo.
 - `assets/fichas/` — fichas técnicas originales de cada producto.
