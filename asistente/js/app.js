@@ -122,6 +122,7 @@ function inicio() {
       <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p>
       <p class="firma">${FIRMA}</p></div>
     </section>
+    <div id="instalar"></div>
     ${nube.activa && !nube.sesion() ? '<div class="alerta media">☁️ Sus datos están solo en este dispositivo. <a href="#/ajustes">Inicie sesión</a> para sincronizarlos con la nube.</div>' : ''}
     <div class="buscador grande">
       <input id="q" type="search" placeholder="🔎 Buscar agricultor por nombre, cédula o celular" autocomplete="off" aria-label="Buscar agricultor">
@@ -148,6 +149,7 @@ function inicio() {
     ${ag.length > urg.length ? `<details class="mas"><summary>Ver ${ag.length - urg.length} programadas más adelante</summary>${ag.filter((x) => x.estado === 'programada').map(tarjetaAgenda).join('')}</details>` : ''}`;
   enlazarBuscador($('#q'), $('#res'), 6);
   $('#q').focus();
+  pintarInstalar();
   climaAgenda();
 }
 /* Clima del día programado en cada tarjeta de la agenda (una consulta por finca). */
@@ -1096,6 +1098,11 @@ function ajustes() {
       <div class="pie-form"><a class="btn" href="#/ingeniero">✏️ Cambiar datos del ingeniero</a></div>
     </section>
     <section class="tarjeta formulario">
+      <h2>📲 Instalar como app</h2>
+      ${instalada() ? '<p>✅ Está usando la app instalada.</p>' : `<p class="muted">Instalada, se abre desde la pantalla de inicio como cualquier app, a pantalla completa y sin internet. En Chrome (Android o computador) use el botón; en iPhone, <b>Compartir → Agregar a inicio</b>.</p>
+      <div id="instalar"></div>${pedidoInstalar ? '' : '<div class="pie-form"><button type="button" class="btn primario" data-instalar>Instalar app</button></div>'}`}
+    </section>
+    <section class="tarjeta formulario">
       <h2>☁️ Sincronización con la nube</h2>
       ${!nube.activa ? `<p class="muted">La nube no está configurada: los datos se guardan solo en este dispositivo. Para usar varios celulares, llene <code>asistente/js/config.js</code> con los datos de Supabase (ver instrucciones en <code>asistente/README.md</code>).</p>`
       : ses ? `<p>Sesión iniciada como <b>${esc(ses.correo)}</b>. La app guarda primero en este dispositivo (funciona sin internet) y sube y baja los cambios en cuanto hay conexión.</p>
@@ -1128,6 +1135,7 @@ function ajustes() {
       </div>
     </section>
     <p class="firma centro">Asistente Agrobiolquim · ${FIRMA}</p>`;
+  pintarInstalar();
   // Nube
   const estSync = () => { const e = $('#est-sync'); if (e) e.textContent = `${S.numPendientes()} cambio(s) por subir · ${nube.estado.ultima ? 'última sincronización: ' + new Date(nube.estado.ultima).toLocaleString('es') : 'aún no sincroniza'}${nube.estado.error ? ' · ' + nube.estado.error : ''}`; };
   estSync();
@@ -1284,6 +1292,33 @@ function panelEquipo() {
     if (nuevo !== JSON.stringify(miembros)) { localStorage.setItem(CLAVE_MIEMBROS, nuevo); if (location.hash.startsWith('#/equipo')) panelEquipo(); }
   }).catch(() => { const e = $('#est-eq'); if (e) e.textContent = 'Sin internet: se muestran los últimos datos guardados del equipo.'; });
 }
+
+/* ============================================================ Instalar como app */
+let pedidoInstalar = null;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; pintarInstalar(); });
+addEventListener('appinstalled', () => { pedidoInstalar = null; toast('App instalada. Ábrala desde la pantalla de inicio.', 'ok'); pintarInstalar(); });
+function bloqueInstalar() {
+  if (instalada()) return '';
+  if (pedidoInstalar) return '<div class="instalar"><span>📲 Instale el Asistente en este dispositivo: se abre como una app, con su ícono, y funciona sin internet.</span><button type="button" class="btn primario" data-instalar>Instalar app</button><button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>';
+  if (esIOS()) return '<div class="instalar"><span>📲 Para instalarla en el iPhone: toque <b>Compartir</b> (el cuadrito con flecha) y luego <b>Agregar a inicio</b>.</span><button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>';
+  return '';
+}
+function pintarInstalar() {
+  const c = $('#instalar'); if (!c) return;
+  c.innerHTML = sessionStorage.getItem('agb-no-instalar') && !location.hash.startsWith('#/ajustes') ? '' : bloqueInstalar();
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-instalar]')) {
+    if (!pedidoInstalar) { toast('En Chrome: toque ⋮ y luego «Instalar app» o «Agregar a pantalla principal».'); return; }
+    pedidoInstalar.prompt();
+    const r = await pedidoInstalar.userChoice.catch(() => null);
+    if (r?.outcome === 'accepted') pedidoInstalar = null;
+    pintarInstalar();
+  }
+  if (e.target.closest('[data-no-instalar]')) { sessionStorage.setItem('agb-no-instalar', '1'); pintarInstalar(); }
+});
 
 /* ============================================================ Arranque */
 $('#menu-btn').onclick = () => { const ab = document.body.classList.toggle('nav-abierta'); $('#menu-btn').setAttribute('aria-expanded', ab); };

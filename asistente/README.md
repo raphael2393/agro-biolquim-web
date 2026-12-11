@@ -25,6 +25,22 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/a
 | Mis productos | Los productos que maneja el ingeniero: nombre comercial, ingrediente activo, grupos FRAC/IRAC, usos, dosis de etiqueta, carencia, reingreso, categoría toxicológica, presentación y precio (la app calcula el precio por litro o kilo). |
 | Ajustes | Ingeniero, sesión de la nube, equipo, clave y modelo de Gemini, respaldos (descargar / restaurar). |
 
+## Instalar como app
+
+- **Android y computador (Chrome o Edge):** la app muestra el botón **📲 Instalar app** en el inicio y en *Ajustes*. Queda con su ícono en la pantalla de inicio, se abre a pantalla completa, funciona sin internet y tiene accesos directos (mantener presionado el ícono): Registrar aplicación, Seguimiento, Nuevo agricultor y Mapa.
+- **iPhone (Safari):** *Compartir → Agregar a inicio*.
+
+### Publicarla en Google Play (opcional)
+
+La app ya cumple lo que pide Google para empaquetar una app web (manifiesto completo, íconos adaptables, capturas, funcionamiento sin internet). Pasos:
+
+1. Crear una cuenta de desarrollador en **play.google.com/console** (pago único de 25 USD; Google pide verificar identidad).
+2. En **pwabuilder.com** pegar `https://raphael2393.github.io/agro-biolquim-web/asistente/` → *Package for stores* → **Android** → *Generate*. Nombre del paquete sugerido: `ec.agrobiolquim.asistente`. Descarga un .zip con el archivo **.aab**, la **llave de firma** (guárdela: sin ella no se puede actualizar la app) y `assetlinks.json`.
+3. En Play Console: *Crear app* → subir el .aab en *Producción* (o primero en *Prueba interna*), llenar la ficha (descripción, capturas de `img/captura-*.png`, ícono `img/icon-512.png`), la política de privacidad y el cuestionario de contenido.
+4. Para que se abra sin la barra de dirección, `assetlinks.json` debe estar en `https://raphael2393.github.io/.well-known/assetlinks.json`, es decir, en un repositorio llamado `raphael2393.github.io`. Sin eso funciona igual, pero muestra una barra pequeña arriba.
+
+Las actualizaciones de la app web llegan solas a la app de Play Store: solo hay que volver a subir el .aab si cambia el ícono o el nombre.
+
 ## Inteligencia artificial (Gemini)
 
 1. Crear una clave gratis en `aistudio.google.com/apikey` (el plan gratuito tiene un límite de consultas por día; para más, se activa la facturación en Google Cloud).
