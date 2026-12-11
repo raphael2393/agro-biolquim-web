@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Asistente Agrobiolquim</title>
+  <meta name="claude:search" content="App de campo para un ingeniero agrícola, con bienvenida personalizada y sincronización sin internet: registro de agricultores con cédula, celular, ubicación y cultivos, aplicaciones con cálculo de la próxima fecha, historial semanal y rotación de ingredientes activos por grupos FRAC e IRAC. Diseño verde con el logo y nutrientes girando alrededor. Similar a una agenda o bitácora agronómica.">
+  <meta name="description" content="Registro de agricultores, aplicaciones, historial semanal y rotación de ingredientes activos con IA.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B4A2C">
+  <link rel="icon" href="img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="saltar" href="#main">Ir al contenido</a>
+  <header class="cab">
+    <button type="button" class="btn-icono menu-btn" id="menu-btn" aria-label="Abrir menú" aria-expanded="false" aria-controls="nav">☰</button>
+    <a href="#/" class="cab-marca">
+      <span class="logo-mini" aria-hidden="true"><img src="img/logo.png" alt="" width="40" height="40"><i></i><i></i></span>
+      <span><b>AGROBIOLQUIM</b><small>Asistente Agrícola</small></span>
+    </a>
+    <span class="cab-der"><a id="cab-ing" class="cab-ing" href="#/ingeniero" title="Datos del ingeniero que usa la app"></a><span id="chip-sync" class="chip-sync" aria-live="polite"></span></span>
+  </header>
+  <div class="marco">
+    <nav id="nav" class="nav" aria-label="Menú principal">
+      <a href="#/" data-r="inicio">🏠 Inicio y agenda</a>
+      <a href="#/agricultores" data-r="agricultores">👨‍🌾 Agricultores</a>
+      <a href="#/aplicacion/nueva" data-r="aplicacion">💧 Registrar aplicación</a>
+      <a href="#/seguimiento/nuevo" data-r="seguimiento">📝 Seguimiento semanal</a>
+      <a href="#/semana" data-r="semana">🗓️ Historial de la semana</a>
+      <a href="#/mapa" data-r="mapa">🗺️ Mapa y ruta de visitas</a>
+      <a href="#/productos" data-r="productos">🧴 Mis productos</a>
+      <a href="#/rotacion" data-r="rotacion">🔄 Rotación con IA</a>
+      <a href="#/ingeniero" data-r="ingeniero">👷 Registro del ingeniero</a>
+      <a href="#/equipo" data-r="equipo">👥 Equipo de ingenieros</a>
+      <a href="#/ajustes" data-r="ajustes">⚙️ Ajustes y respaldos</a>
+      <a class="nav-sitio" href="../">← Volver al sitio web</a>
+      <p class="nav-firma">Asistente Agrobiolquim<br>Creada por Ing. Rafael Patiño</p>
+    </nav>
+    <main id="main" tabindex="-1"><p class="cargando">Cargando…</p></main>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
