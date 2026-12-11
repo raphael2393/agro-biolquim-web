@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+// Dirección de la app web que abre el instalador.
+def sitio = 'raphael2393.github.io'
+def inicio = 'https://raphael2393.github.io/agro-biolquim-web/asistente/?origen=android'
+
+android {
+    namespace 'ec.agrobiolquim.asistente'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'ec.agrobiolquim.asistente'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        resValue 'string', 'sitio', sitio
+        resValue 'string', 'inicio', inicio
+        manifestPlaceholders = [sitio: sitio, inicio: inicio]
+    }
+
+    // La llave de firma no va en el repositorio: se pasa por variables de entorno.
+    signingConfigs {
+        release {
+            if (System.getenv('AGB_KEYSTORE')) {
+                storeFile file(System.getenv('AGB_KEYSTORE'))
+                storePassword System.getenv('AGB_KEYSTORE_PASS')
+                keyAlias System.getenv('AGB_KEY_ALIAS') ?: 'agrobiolquim'
+                keyPassword System.getenv('AGB_KEY_PASS') ?: System.getenv('AGB_KEYSTORE_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('AGB_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

@@ -1102,6 +1102,16 @@ function ajustes() {
       ${instalada() ? '<p>✅ Está usando la app instalada.</p>' : `<p class="muted">Instalada, se abre desde la pantalla de inicio como cualquier app, a pantalla completa y sin internet. En Chrome (Android o computador) use el botón; en iPhone, <b>Compartir → Agregar a inicio</b>.</p>
       <div id="instalar"></div>${pedidoInstalar ? '' : '<div class="pie-form"><button type="button" class="btn primario" data-instalar>Instalar app</button></div>'}`}
     </section>
+    ${enApk() ? '' : `<section class="tarjeta formulario">
+      <h2>🤖 Instalador para Android (APK)</h2>
+      <p class="muted">Otra forma de instalarla en un celular Android, como un archivo instalador. Los datos son los mismos de la app web.</p>
+      <ol class="pasos">
+        <li>Toque <b>Descargar instalador</b> (con el celular, en Chrome).</li>
+        <li>Abra el archivo <b>Agrobiolquim.apk</b> desde la notificación o desde <b>Descargas</b>.</li>
+        <li>Si el celular lo pide, permita <b>Instalar apps desconocidas</b> para Chrome y toque <b>Instalar</b>.</li>
+      </ol>
+      <div class="pie-form">${linkApk('btn primario')}</div>
+    </section>`}
     <section class="tarjeta formulario">
       <h2>☁️ Sincronización con la nube</h2>
       ${!nube.activa ? `<p class="muted">La nube no está configurada: los datos se guardan solo en este dispositivo. Para usar varios celulares, llene <code>asistente/js/config.js</code> con los datos de Supabase (ver instrucciones en <code>asistente/README.md</code>).</p>`
@@ -1297,11 +1307,18 @@ function panelEquipo() {
 let pedidoInstalar = null;
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/* Instalador para Android (APK): abre esta misma app en Chrome, a pantalla completa. */
+const APK = 'descargas/Agrobiolquim.apk';
+const esAndroid = () => /android/i.test(navigator.userAgent);
+if (new URLSearchParams(location.search).get('origen') === 'android' || document.referrer.startsWith('android-app://')) sessionStorage.setItem('agb-apk', '1');
+const enApk = () => sessionStorage.getItem('agb-apk') === '1';
+const linkApk = (cls = 'btn') => `<a class="${cls}" href="${APK}" download="Agrobiolquim.apk">⬇️ Descargar instalador (APK)</a>`;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; pintarInstalar(); });
 addEventListener('appinstalled', () => { pedidoInstalar = null; toast('App instalada. Ábrala desde la pantalla de inicio.', 'ok'); pintarInstalar(); });
 function bloqueInstalar() {
-  if (instalada()) return '';
-  if (pedidoInstalar) return '<div class="instalar"><span>📲 Instale el Asistente en este dispositivo: se abre como una app, con su ícono, y funciona sin internet.</span><button type="button" class="btn primario" data-instalar>Instalar app</button><button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>';
+  if (instalada() || enApk()) return '';
+  if (pedidoInstalar) return `<div class="instalar"><span>📲 Instale el Asistente en este dispositivo: se abre como una app, con su ícono, y funciona sin internet.</span><button type="button" class="btn primario" data-instalar>Instalar app</button>${esAndroid() && !location.hash.startsWith('#/ajustes') ? linkApk() : ''}<button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>`;
+  if (esAndroid() && !location.hash.startsWith('#/ajustes')) return `<div class="instalar"><span>📲 Instale el Asistente en este celular: descargue el instalador y ábralo.</span>${linkApk('btn primario')}<button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>`;
   if (esIOS()) return '<div class="instalar"><span>📲 Para instalarla en el iPhone: toque <b>Compartir</b> (el cuadrito con flecha) y luego <b>Agregar a inicio</b>.</span><button type="button" class="btn-icono" data-no-instalar aria-label="Ahora no">✕</button></div>';
   return '';
 }
