@@ -31,6 +31,7 @@ export function pendientes() {
   if (!pend) { try { pend = JSON.parse(localStorage.getItem(CLAVE_PEND) || '{}'); } catch { pend = {}; } }
   return pend;
 }
+export const marcarPendiente = (col, id) => marcar(col, id);
 function marcar(col, id) { pendientes()[`${col}|${id}`] = true; localStorage.setItem(CLAVE_PEND, JSON.stringify(pend)); avisar(); }
 export function desmarcar(claves) { claves.forEach((k) => delete pendientes()[k]); localStorage.setItem(CLAVE_PEND, JSON.stringify(pend)); avisar(); }
 export const numPendientes = () => Object.keys(pendientes()).length;
@@ -63,7 +64,7 @@ function upsert(lista, obj) {
   const i = obj.id ? d[lista].findIndex((x) => x.id === obj.id) : -1;
   let id;
   if (i >= 0) { d[lista][i] = { ...d[lista][i], ...obj, editado: ahora() }; id = obj.id; }
-  else { id = obj.id || uid(); d[lista].push({ ...obj, id, creado: ahora(), por: ingenieroTexto() }); }
+  else { id = obj.id || uid(); d[lista].push({ ...obj, id, creado: ahora(), por: ingenieroTexto(), porId: usuarioId() }); }
   guardar(); marcar(lista, id);
   return id;
 }
@@ -80,6 +81,32 @@ export function borrarAgricultor(id) {
   const d = cargar();
   for (const col of ['aplicaciones', 'seguimientos']) d[col].filter((a) => a.agricultorId === id).forEach((a) => borrar(col, a.id));
   borrar('agricultores', id);
+}
+
+/* Cuenta de la nube de este dispositivo (para saber quién registró cada dato en un equipo). */
+export function usuarioId() { try { return JSON.parse(localStorage.getItem('asistente-agrobiolquim-sesion') || 'null')?.uid || ''; } catch { return ''; } }
+
+/* Al iniciar sesión: lo que se registró antes en este dispositivo queda a nombre de esta cuenta. */
+export function adoptarSinDueno(uid) {
+  if (!uid) return;
+  const d = cargar();
+  COLECCIONES.forEach((c) => d[c].forEach((x) => { if (!x.porId) { x.porId = uid; x.por ||= ingenieroTexto(); marcar(c, x.id); } }));
+  guardar();
+}
+/* Al salir de un equipo: quita de este dispositivo lo que registraron los compañeros (sigue en la nube, en el equipo). */
+export function quitarAjenos(uid) {
+  if (!uid) return 0;
+  const d = cargar(), p = pendientes();
+  let n = 0;
+  for (const c of COLECCIONES) {
+    d[c] = d[c].filter((x) => {
+      const ajeno = x.porId && x.porId !== uid;
+      if (ajeno) { n++; delete p[`${c}|${x.id}`]; }
+      return !ajeno;
+    });
+  }
+  guardar(); localStorage.setItem(CLAVE_PEND, JSON.stringify(p)); avisar();
+  return n;
 }
 
 /* ---------- Ajustes y el ingeniero que usa la app (propios de este dispositivo) ---------- */

@@ -3,10 +3,12 @@
    - Baja los cambios hechos en otros dispositivos desde la última vez.
    Se ejecuta al abrir la app, al volver la conexión, poco después de cada cambio y cada minuto. */
 import * as S from './store.js';
+import * as F from './fotos.js';
 
 const CLAVE_SESION = 'asistente-agrobiolquim-sesion';
 const CLAVE_CURSOR = 'asistente-agrobiolquim-cursor';
 const TABLA = 'asistente_registros';
+const CLAVE_EQUIPO = 'asistente-agrobiolquim-equipo';
 
 export class Nube {
   constructor(cfg, f = globalThis.fetch.bind(globalThis)) {
@@ -31,7 +33,8 @@ export class Nube {
   }
   _tomar(j) {
     if (!j.access_token) return null;
-    const s = { access_token: j.access_token, refresh_token: j.refresh_token, expira: Date.now() + (j.expires_in || 3600) * 1000, correo: j.user?.email || '' };
+    const prev = this.sesion() || {};
+    const s = { access_token: j.access_token, refresh_token: j.refresh_token, expira: Date.now() + (j.expires_in || 3600) * 1000, correo: j.user?.email || prev.correo || '', uid: j.user?.id || prev.uid || '' };
     this._guardarSesion(s);
     return s;
   }
@@ -40,7 +43,7 @@ export class Nube {
     const j = await this._auth('signup', { email: correo, password: clave });
     return this._tomar(j) || 'confirmar';
   }
-  salir() { this._guardarSesion(null); localStorage.removeItem(CLAVE_CURSOR); this._emitir({ fase: 'inactiva' }); }
+  salir() { this._guardarSesion(null); localStorage.removeItem(CLAVE_CURSOR); localStorage.removeItem(CLAVE_EQUIPO); this._emitir({ fase: 'inactiva' }); }
 
   async _token() {
     let s = this.sesion();
@@ -51,9 +54,9 @@ export class Nube {
     }
     return s.access_token;
   }
-  async _rest(metodo, consulta, cuerpo, extra = {}) {
+  async _rest(metodo, consulta, cuerpo, extra = {}, recurso = TABLA) {
     const t = await this._token();
-    const r = await this.fetch(`${this.url}/rest/v1/${TABLA}${consulta}`, {
+    const r = await this.fetch(`${this.url}/rest/v1/${recurso}${consulta}`, {
       method: metodo,
       headers: { apikey: this.key, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json', ...extra },
       body: cuerpo ? JSON.stringify(cuerpo) : undefined,
@@ -61,6 +64,24 @@ export class Nube {
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || `Error ${r.status} de la nube`); }
     return r.status === 204 ? null : r.json().catch(() => null);
   }
+
+  /* ---------- Equipo de ingenieros ---------- */
+  async _rpc(nombre, args = {}) { return this._rest('POST', '', args, {}, `rpc/${nombre}`); }
+  equipo() { try { return JSON.parse(localStorage.getItem(CLAVE_EQUIPO) || 'null'); } catch { return null; } }
+  _guardarEquipo(e) { e ? localStorage.setItem(CLAVE_EQUIPO, JSON.stringify(e)) : localStorage.removeItem(CLAVE_EQUIPO); }
+  async refrescarEquipo() {
+    const antes = this.equipo(), e = await this._rpc('asistente_mi_membresia');
+    this._guardarEquipo(e);
+    if (antes && !e) S.quitarAjenos(this.sesion()?.uid); // el administrador lo quitó del equipo
+    return e;
+  }
+  /* Al entrar a un equipo se baja de nuevo todo, para recibir lo de los compañeros. */
+  async crearEquipo(nombre, miNombre) { await this.sincronizar(); const e = await this._rpc('asistente_crear_equipo', { p_nombre: nombre, p_mi_nombre: miNombre }); this._guardarEquipo(e); localStorage.removeItem(CLAVE_CURSOR); await this.sincronizar(); return e; }
+  async unirseEquipo(codigo, miNombre) { await this.sincronizar(); const e = await this._rpc('asistente_unirse_equipo', { p_codigo: codigo, p_mi_nombre: miNombre }); this._guardarEquipo(e); localStorage.removeItem(CLAVE_CURSOR); await this.sincronizar(); return e; }
+  async salirEquipo() { await this.sincronizar(); await this._rpc('asistente_salir_equipo'); this._guardarEquipo(null); S.quitarAjenos(this.sesion()?.uid); localStorage.removeItem(CLAVE_CURSOR); }
+  async quitarMiembro(uid) { await this._rpc('asistente_quitar_miembro', { p_user: uid }); }
+  async actualizarNombre(miNombre) { if (this.equipo()) await this._rpc('asistente_actualizar_nombre', { p_mi_nombre: miNombre }); }
+  async miembros() { return (await this._rest('GET', '?select=user_id,rol,nombre,correo,unido&order=unido.asc', null, {}, 'asistente_miembros')) || []; }
 
   /* Un ciclo completo: subir pendientes y bajar novedades. */
   sincronizar() {
@@ -72,9 +93,13 @@ export class Nube {
       try {
         // 1. Subir
         const claves = Object.keys(S.pendientes());
-        for (let i = 0; i < claves.length; i += 200) {
-          const lote = claves.slice(i, i + 200);
-          const filas = lote.map(S.registroPendiente).map((r) => ({ id: r.id, coleccion: r.coleccion, datos: r.datos || {}, borrado: r.borrado }));
+        const datosK = claves.filter((k) => !k.startsWith('fotos|')), fotosK = claves.filter((k) => k.startsWith('fotos|'));
+        const lotes = [];
+        for (let i = 0; i < datosK.length; i += 200) lotes.push(datosK.slice(i, i + 200));
+        for (let i = 0; i < fotosK.length; i += 4) lotes.push(fotosK.slice(i, i + 4)); // las fotos pesan: de a 4
+        for (const lote of lotes) {
+          const regs = await Promise.all(lote.map((k) => (k.startsWith('fotos|') ? F.registroPendiente(k) : S.registroPendiente(k))));
+          const filas = regs.map((r) => ({ id: r.id, coleccion: r.coleccion, datos: r.datos || {}, borrado: r.borrado }));
           await this._rest('POST', '?on_conflict=id', filas, { Prefer: 'resolution=merge-duplicates,return=minimal' });
           S.desmarcar(lote);
         }
@@ -84,7 +109,9 @@ export class Nube {
           const desde = new Date(new Date(cursor).getTime() - 10000).toISOString();
           const filas = await this._rest('GET', `?select=id,coleccion,datos,borrado,servidor_at&servidor_at=gt.${encodeURIComponent(desde)}&order=servidor_at.asc&limit=1000`);
           if (!filas?.length) break;
-          cambio = S.aplicarRemoto(filas) || cambio;
+          cambio = S.aplicarRemoto(filas.filter((f) => f.coleccion !== 'fotos')) || cambio;
+          const fotos = filas.filter((f) => f.coleccion === 'fotos' && !S.pendientes()[`fotos|${f.id}`]);
+          if (fotos.length) { await F.aplicarRemoto(fotos); cambio = true; }
           const ult = filas.at(-1).servidor_at;
           if (ult === cursor || filas.length < 1000) { cursor = ult; break; }
           cursor = ult;
@@ -104,7 +131,11 @@ export class Nube {
   /* Arranca la sincronización automática. alTraer() se llama cuando llegan datos de otro dispositivo. */
   iniciar(alTraer) {
     if (!this.activa) return;
-    const ciclo = async () => { if (await this.sincronizar()) alTraer?.(); };
+    const ciclo = async () => {
+      if (await this.sincronizar()) alTraer?.();
+      // La membresía puede cambiar desde otro equipo (por ejemplo, si el administrador lo quita)
+      if (this.estado.fase === 'al-dia' && Date.now() - (this._eqT || 0) > 300000) { this._eqT = Date.now(); this.refrescarEquipo().then(() => this._emitir({})).catch(() => {}); }
+    };
     let t;
     S.alCambiar(() => { clearTimeout(t); t = setTimeout(ciclo, 1500); });
     addEventListener('online', ciclo);

@@ -90,4 +90,43 @@ export async function recomendar({ apiKey, modelo, ctx, buscarWeb }, f = fetch) 
   return r;
 }
 
+/* ---------- Diagnóstico de campo con fotos ---------- */
+const ESQUEMA_DX = T('OBJECT', {
+  required: ['resumen', 'posibles', 'acciones', 'confirmar_en_campo', 'urgencia'],
+  propertyOrdering: ['resumen', 'urgencia', 'posibles', 'acciones', 'confirmar_en_campo'],
+  properties: {
+    resumen: T('STRING'),
+    urgencia: T('STRING', { enum: ['baja', 'media', 'alta'] }),
+    posibles: T('ARRAY', { items: T('OBJECT', {
+      required: ['nombre', 'tipo', 'confianza', 'senales'],
+      properties: { nombre: T('STRING'), tipo: T('STRING', { enum: ['hongo', 'bacteria', 'virus', 'insecto', 'acaro', 'nematodo', 'nutricion', 'fisiologico', 'otro'] }), confianza: T('STRING', { enum: ['baja', 'media', 'alta'] }), senales: T('STRING') },
+    }) }),
+    acciones: T('ARRAY', { items: T('STRING') }),
+    confirmar_en_campo: T('ARRAY', { items: T('STRING') }),
+  },
+});
+const SISTEMA_DX = `Eres un fitopatólogo y entomólogo de campo que apoya a un ingeniero agrónomo en Ecuador y Colombia. Miras las fotos y los datos del lote y propones posibles causas del problema, de la más a la menos probable (máximo 4).
+Reglas:
+- Sé prudente: una foto no basta para un diagnóstico seguro. Indica la confianza y qué revisar en campo para confirmarlo (envés de la hoja, tallo, raíz, distribución en el lote, lupa, laboratorio).
+- Considera también causas no parasitarias: deficiencias o excesos nutricionales, fitotoxicidad por mezclas, quemaduras de sol, encharcamiento, heladas.
+- En "acciones" da pasos concretos y de manejo integrado: culturales primero; si hace falta control químico, nombra el grupo FRAC o IRAC adecuado, sin repetir los grupos usados recientemente en el lote, y recuerda respetar la etiqueta y la carencia.
+- Si las fotos no muestran una planta o no se ve el problema, dilo en el resumen.
+- Español sencillo y frases cortas.`;
+
+/* fotos: ["data:image/jpeg;base64,..."] (máx. 4) */
+export async function diagnosticar({ apiKey, modelo, ctx, fotos }, f = fetch) {
+  const partes = (fotos || []).slice(0, 4).map((u) => { const m = /^data:([^;]+);base64,(.*)$/.exec(u); return m ? { inline_data: { mime_type: m[1], data: m[2] } } : null; }).filter(Boolean);
+  const cuerpo = {
+    systemInstruction: { parts: [{ text: SISTEMA_DX }] },
+    contents: [{ role: 'user', parts: [...partes, { text: `Datos del lote y la visita:\n${JSON.stringify(ctx, null, 1)}\n\n${partes.length ? `Mira las ${partes.length} foto(s).` : 'No hay fotos: usa solo la descripción.'} ¿Qué puede ser y qué recomiendas?` }] }],
+    generationConfig: { temperature: 0.3, responseMimeType: 'application/json', responseSchema: ESQUEMA_DX },
+  };
+  const j = await llamar(apiKey, `models/${encodeURIComponent(modelo || MODELO_PREDETERMINADO)}:generateContent`, cuerpo, f);
+  if (j.promptFeedback?.blockReason) throw new ErrorIA('Gemini no pudo analizar estas fotos. Pruebe con otras.');
+  const c = j.candidates?.[0];
+  if (!c) throw new ErrorIA('Gemini no devolvió respuesta. Intente de nuevo.');
+  const texto = (c.content?.parts || []).map((p) => p.text || '').join('\n');
+  try { return extraerJSON(texto); } catch { return { resumen: texto, urgencia: 'media', posibles: [], acciones: [], confirmar_en_campo: [] }; }
+}
+
 export const mensajeError = (e) => e?.message || String(e);
