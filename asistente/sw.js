@@ -1,9 +1,9 @@
 /* Asistente Agrobiolquim — service worker. Primero internet; sin conexión usa la copia guardada. */
-const VERSION = 'agb-asist-v1';
+const VERSION = 'agb-asist-v2';
 const PRECACHE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/datos.js', 'js/ia.js', 'vendor/anthropic-sdk.mjs',
-  '../assets/logo-mark.png', '../assets/favicon.png',
+  'img/logo.png', 'img/favicon.png',
 ];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));

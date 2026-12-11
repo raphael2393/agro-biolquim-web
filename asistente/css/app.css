@@ -184,3 +184,7 @@ td small { display: block; color: var(--tinta-2); }
   .prod { grid-template-columns: 1fr auto; }
   .prod select[name=ref] { grid-column: 1 / -1; }
 }
+.checks { display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
+.dialogo { position: fixed; inset: 0; background: rgba(6, 30, 18, .55); display: grid; place-items: center; z-index: 60; padding: 1rem; }
+.dialogo-caja { background: #fff; border-radius: 14px; padding: 1.2rem; max-width: 420px; width: 100%; box-shadow: var(--sombra); }
+.dialogo-caja p { margin: 0 0 .5rem; font-size: 1.05rem; }

@@ -2,7 +2,7 @@
 const CLAVE = 'asistente-agrobiolquim-v1';
 const CLAVE_IA = 'asistente-agrobiolquim-ia';
 
-const vacio = () => ({ v: 1, agricultores: [], aplicaciones: [], seguimientos: [], ajustes: { tecnico: 'Ing. Agr. Rafael Patiño', pais: 'Ecuador' } });
+const vacio = () => ({ v: 1, agricultores: [], aplicaciones: [], seguimientos: [], productos: [], ajustes: { tecnico: 'Ing. Agr. Rafael Patiño', pais: 'Ecuador' } });
 
 export const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
@@ -10,6 +10,7 @@ let datos = null;
 export function cargar() {
   if (datos) return datos;
   try { datos = { ...vacio(), ...JSON.parse(localStorage.getItem(CLAVE) || 'null') }; } catch { datos = vacio(); }
+  datos.productos ||= [];
   datos.ajustes = { ...vacio().ajustes, ...(datos.ajustes || {}) };
   return datos;
 }
@@ -43,6 +44,8 @@ function upsert(lista, obj) {
 }
 export const guardarAplicacion = (a) => upsert('aplicaciones', a);
 export const guardarSeguimiento = (s) => upsert('seguimientos', s);
+export const guardarProducto = (p) => upsert('productos', p);
+export const misProductos = () => cargar().productos || [];
 export function borrar(lista, id) { const d = cargar(); d[lista] = d[lista].filter((x) => x.id !== id); guardar(); }
 
 export function guardarAjustes(aj) { cargar().ajustes = { ...cargar().ajustes, ...aj }; guardar(); }
@@ -54,9 +57,10 @@ export function restaurar(texto, modo) {
   if (r.app !== 'asistente-agrobiolquim' || !Array.isArray(r.agricultores)) throw new Error('El archivo no es un respaldo del Asistente Agrobiolquim.');
   const d = cargar();
   if (modo === 'reemplazar') {
-    datos = { ...vacio(), agricultores: r.agricultores, aplicaciones: r.aplicaciones || [], seguimientos: r.seguimientos || [], ajustes: { ...vacio().ajustes, ...(r.ajustes || {}) } };
+    datos = { ...vacio(), agricultores: r.agricultores, aplicaciones: r.aplicaciones || [], seguimientos: r.seguimientos || [], productos: r.productos || [], ajustes: { ...vacio().ajustes, ...(r.ajustes || {}) } };
   } else {
-    for (const lista of ['agricultores', 'aplicaciones', 'seguimientos']) {
+    for (const lista of ['agricultores', 'aplicaciones', 'seguimientos', 'productos']) {
+      d[lista] ||= [];
       const ids = new Set(d[lista].map((x) => x.id));
       (r[lista] || []).forEach((x) => { if (!ids.has(x.id)) d[lista].push(x); });
     }

@@ -1,5 +1,5 @@
 /* Cálculos puros (sin pantalla): fechas, semanas, agenda y rotación de ingredientes activos. */
-import { MOA, MOLS, PROD_MOA, NOMBRES, LOW_RISK, ACARICIDAS, FRECUENCIAS, CULTIVOS } from './datos.js';
+import { MOA, MOLS, LOW_RISK, ACARICIDAS, FRECUENCIAS, CULTIVOS } from './datos.js';
 
 /* ---------- Fechas (cadenas AAAA-MM-DD, aritmética en UTC: sin errores por horario) ---------- */
 const aUTC = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -92,11 +92,12 @@ const MOL_MAP = Object.fromEntries(MOLS.flatMap(([, l]) => l));
 const CLASE_MOL = Object.fromEntries(MOLS.flatMap(([clase, l]) => l.map(([n]) => [n, clase])));
 
 /* Un producto aplicado se guarda como { ref: 'p:id' | 'm:Molécula' | 'x', nombre, ingrediente, grupos[], dosis }. */
-export function describirRef(ref) {
+/* misProductos: productos que registra el técnico { id, nombre, ingrediente, grupos[], usos[], tipo, dosis }. */
+export function describirRef(ref, misProductos = []) {
   if (!ref) return null;
   if (ref.startsWith('p:')) {
-    const id = ref.slice(2), m = PROD_MOA[id];
-    return { ref, nombre: NOMBRES[id] || id, ingrediente: m ? m.ai : '', grupos: m ? [...m.g] : [] };
+    const m = misProductos.find((x) => x.id === ref.slice(2));
+    return m ? { ref, nombre: m.nombre, ingrediente: m.ingrediente || '', grupos: [...(m.grupos || [])] } : null;
   }
   if (ref.startsWith('m:')) { const n = ref.slice(2); return { ref, nombre: n, ingrediente: n, grupos: [...(MOL_MAP[n] || [])] }; }
   return null;
@@ -106,7 +107,7 @@ export const gruposDe = (apl) => [...new Set((apl.productos || []).flatMap((p) =
 
 /* ---------- Motor de rotación (funciona sin internet) ----------
    historial: aplicaciones de protección del lote, de la más reciente a la más antigua. */
-export function rotacion({ historial, problema }) {
+export function rotacion({ historial, problema, misProductos = [] }) {
   const prot = historial.filter((a) => a.tipo === 'proteccion' && (!problema || problema === 'otro' || !a.problema || a.problema === problema || a.problema === 'otro'));
   const ult = prot.slice(0, 2);
   const g1 = ult[0] ? gruposDe(ult[0]) : [];
@@ -128,15 +129,17 @@ export function rotacion({ historial, problema }) {
     alertas.push({ nivel: 'info', texto: 'No hay productos multisitio ni inductores de resistencia en las últimas aplicaciones. Incluir uno (cobre, azufre, mancozeb, inductor) ayuda a frenar la resistencia.' });
   }
 
-  // Productos del catálogo Agrobiolquim y aliados.
-  const catalogo = [], evitar = [];
-  Object.entries(PROD_MOA).forEach(([id, m]) => {
-    if (problema && problema !== 'otro' && !m.probs.includes(problema)) return;
-    const choque = m.g.filter((g) => bloqueados.includes(g));
-    const item = { ref: `p:${id}`, nombre: NOMBRES[id], ingrediente: m.ai, grupos: m.g, como: m.how, principal: m.probs[0] === problema };
-    (choque.length ? evitar : catalogo).push({ ...item, choque });
+  // Productos propios registrados por el técnico (solo los de protección que sirven para este problema).
+  const propios = [], evitar = [];
+  misProductos.forEach((m) => {
+    if (m.tipo !== 'proteccion' || !(m.grupos || []).length) return;
+    const usos = m.usos || [];
+    if (problema && problema !== 'otro' && usos.length && !usos.includes(problema)) return;
+    const choque = m.grupos.filter((g) => bloqueados.includes(g));
+    const item = { ref: `p:${m.id}`, nombre: m.nombre, ingrediente: m.ingrediente || '', grupos: m.grupos, dosis: m.dosis || '', choque };
+    (choque.length ? evitar : propios).push(item);
   });
-  catalogo.sort((a, b) => (b.principal - a.principal) || (LOW_RISK(a.grupos[0]) - LOW_RISK(b.grupos[0])));
+  propios.sort((a, b) => (LOW_RISK(a.grupos[0]) - LOW_RISK(b.grupos[0])) || a.nombre.localeCompare(b.nombre));
 
   // Opciones del mercado: ingredientes activos de otro grupo, agrupados por modo de acción.
   const clases = { hongos: ['Fungicidas'], bacterias: ['Bactericidas', 'Fungicidas'], insectos: ['Insecticidas y acaricidas'], acaros: ['Insecticidas y acaricidas'], otro: ['Fungicidas', 'Insecticidas y acaricidas'] }[problema || 'otro'];
@@ -151,5 +154,5 @@ export function rotacion({ historial, problema }) {
   });
   const mercado = Object.values(porGrupo).sort((a, b) => (b.multisitio - a.multisitio) || a.grupo.localeCompare(b.grupo, 'es', { numeric: true }));
 
-  return { recientes, bloqueados, alertas, catalogo, evitar, mercado, ultimas: ult };
+  return { recientes, bloqueados, alertas, propios, evitar, mercado, ultimas: ult };
 }

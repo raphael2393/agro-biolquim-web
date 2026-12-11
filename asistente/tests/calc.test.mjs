@@ -38,19 +38,27 @@ test('búsqueda rápida sin tildes, por nombre o cédula', () => {
   assert.equal(C.buscar(ags, '0102')[0].nombre, 'María Gómez');
   assert.equal(C.buscar(ags, 'xyz').length, 0);
 });
-test('rotación: detecta repetición y evita el grupo', () => {
-  const p = (ref) => C.describirRef(ref);
-  const hist = [
-    { tipo: 'proteccion', problema: 'hongos', fecha: '2026-12-08', productos: [p('p:luffy')] },
-    { tipo: 'proteccion', problema: 'hongos', fecha: '2026-12-01', productos: [p('m:Azoxistrobina')] },
+test('rotación: detecta repetición y evita el grupo, con productos propios', () => {
+  const mis = [
+    { id: 'a1', nombre: 'Fungi Uno', ingrediente: 'Azoxistrobina + tebuconazol', tipo: 'proteccion', grupos: ['FRAC 11', 'FRAC 3'], usos: ['hongos'] },
+    { id: 'a2', nombre: 'Cobre Plus', ingrediente: 'Hidróxido de cobre', tipo: 'proteccion', grupos: ['FRAC M01'], usos: ['hongos', 'bacterias'] },
+    { id: 'a3', nombre: 'Larvicida', ingrediente: 'Clorantraniliprol', tipo: 'proteccion', grupos: ['IRAC 28'], usos: ['insectos'] },
+    { id: 'a4', nombre: 'Foliar', tipo: 'nutricion', grupos: [] },
   ];
-  const r = C.rotacion({ historial: hist, problema: 'hongos' });
+  assert.equal(C.describirRef('p:a1', mis).nombre, 'Fungi Uno');
+  assert.equal(C.describirRef('p:no-existe', mis), null);
+  const hist = [
+    { tipo: 'proteccion', problema: 'hongos', fecha: '2026-12-08', productos: [C.describirRef('p:a1', mis)] },
+    { tipo: 'proteccion', problema: 'hongos', fecha: '2026-12-01', productos: [C.describirRef('m:Azoxistrobina')] },
+  ];
+  const r = C.rotacion({ historial: hist, problema: 'hongos', misProductos: mis });
   assert.ok(r.alertas.some((a) => a.nivel === 'alta' && a.texto.includes('FRAC 11')));
   assert.ok(r.bloqueados.includes('FRAC 11') && r.bloqueados.includes('FRAC 3'));
-  assert.ok(r.evitar.some((x) => x.nombre === 'Pyrazol Pro'));
-  assert.ok(!r.catalogo.some((x) => x.grupos.includes('FRAC 11')));
+  assert.deepEqual(r.evitar.map((x) => x.nombre), ['Fungi Uno']);
+  assert.deepEqual(r.propios.map((x) => x.nombre), ['Cobre Plus']);
   assert.ok(!r.mercado.some((m) => m.grupo === 'FRAC 11' || m.grupo === 'FRAC 3'));
   assert.ok(r.mercado.some((m) => m.grupo === 'FRAC M03'));
+  assert.equal(C.rotacion({ historial: [], problema: 'hongos' }).propios.length, 0);
   const ac = C.rotacion({ historial: [], problema: 'acaros' });
   assert.ok(ac.mercado.every((m) => m.moleculas.every((x) => ['Abamectina', 'Fenpiroximato', 'Spirodiclofen', 'Hexitiazox', 'Etoxazol', 'Clorfenapir', 'Spirotetramat', 'Azufre'].includes(x))));
 });
