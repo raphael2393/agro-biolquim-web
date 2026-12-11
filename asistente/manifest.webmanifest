@@ -1,7 +1,7 @@
 {
   "id": "/agro-biolquim-web/asistente/",
-  "name": "Asistente Agrobiolquim",
-  "short_name": "Agrobiolquim",
+  "name": "AgroControl",
+  "short_name": "AgroControl",
   "description": "Agricultores, aplicaciones con próxima fecha, dosis y costos, carencia, receta en PDF, fotos con diagnóstico, clima, mapa de fincas y rotación de ingredientes activos con IA. Funciona sin internet. Creada por Ing. Rafael Patiño.",
   "lang": "es",
   "dir": "ltr",

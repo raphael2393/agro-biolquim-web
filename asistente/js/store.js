@@ -121,7 +121,7 @@ export function ingenieroTexto() {
 export function respaldo() { return JSON.stringify({ app: 'asistente-agrobiolquim', fecha: ahora(), ...cargar() }, null, 1); }
 export function restaurar(texto, modo) {
   const r = JSON.parse(texto);
-  if (r.app !== 'asistente-agrobiolquim' || !Array.isArray(r.agricultores)) throw new Error('El archivo no es un respaldo del Asistente Agrobiolquim.');
+  if (r.app !== 'asistente-agrobiolquim' || !Array.isArray(r.agricultores)) throw new Error('El archivo no es un respaldo de AgroControl.');
   const d = cargar();
   if (modo === 'reemplazar') {
     COLECCIONES.forEach((c) => d[c].forEach((x) => marcar(c, x.id)));

@@ -1,4 +1,4 @@
-/* Asistente Agrobiolquim — pantallas y rutas. */
+/* AgroControl — pantallas y rutas. */
 import * as S from './store.js';
 import * as C from './calc.js';
 import { MOA, MOLS, LOW_RISK, FRECUENCIAS, TIPOS, PROBLEMAS, CULTIVOS } from './datos.js';
@@ -117,7 +117,7 @@ function inicio() {
   main.innerHTML = `
     <section class="portada">
       ${ORBITA}
-      <div><p class="saludo">${esc(saludo())} <a class="cambiar-ing" href="#/ingeniero" title="Registrar o cambiar el ingeniero">✏️</a></p><h1>Asistente Agrobiolquim</h1>
+      <div><p class="saludo">${esc(saludo())} <a class="cambiar-ing" href="#/ingeniero" title="Registrar o cambiar el ingeniero">✏️</a></p><h1>AgroControl</h1>
       <p class="muted">${esc(C.fechaLarga(hoy()))} · Semana ${s.semana}</p>
       <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p>
       <p class="firma">${FIRMA}</p></div>
@@ -1032,7 +1032,7 @@ function registroIngeniero(editar) {
   document.body.classList.toggle('sin-ingeniero', !S.ingeniero());
   main.innerHTML = `
     <section class="portada registro">${ORBITA}
-      <div><h1>${editar ? 'Datos del ingeniero' : 'Bienvenido al Asistente Agrobiolquim'}</h1>
+      <div><h1>${editar ? 'Datos del ingeniero' : 'Bienvenido a AgroControl'}</h1>
       <p class="lema">${editar ? 'Estos datos aparecen en el saludo, en los recordatorios y en las aplicaciones que registre.' : 'Antes de empezar, registre al ingeniero que va a usar la aplicación en este dispositivo.'}</p>
       <p class="firma">${FIRMA}</p></div>
     </section>
@@ -1062,7 +1062,7 @@ function bienvenida() {
   if (!S.ingeniero()) return;
   const d = document.createElement('div');
   d.className = 'bienvenida'; d.setAttribute('role', 'status');
-  d.innerHTML = `${ORBITA}<p class="b-saludo">${esc(saludo())}</p><p class="b-app">Asistente Agrobiolquim</p><p class="firma">${FIRMA}</p>`;
+  d.innerHTML = `${ORBITA}<p class="b-saludo">${esc(saludo())}</p><p class="b-app">AgroControl</p><p class="firma">${FIRMA}</p>`;
   document.body.append(d);
   const cerrar = () => { d.classList.add('fuera'); setTimeout(() => d.remove(), 450); };
   d.addEventListener('click', cerrar);
@@ -1107,7 +1107,7 @@ function ajustes() {
       <p class="muted">Otra forma de instalarla en un celular Android, como un archivo instalador. Los datos son los mismos de la app web.</p>
       <ol class="pasos">
         <li>Toque <b>Descargar instalador</b> (con el celular, en Chrome).</li>
-        <li>Abra el archivo <b>Agrobiolquim.apk</b> desde la notificación o desde <b>Descargas</b>.</li>
+        <li>Abra el archivo <b>AgroControl.apk</b> desde la notificación o desde <b>Descargas</b>.</li>
         <li>Si el celular lo pide, permita <b>Instalar apps desconocidas</b> para Chrome y toque <b>Instalar</b>.</li>
       </ol>
       <div class="pie-form">${linkApk('btn primario')}</div>
@@ -1144,7 +1144,7 @@ function ajustes() {
         <label class="btn peligro">Restaurar (reemplazar todo)<input type="file" id="rest-r" accept=".json,application/json" hidden></label>
       </div>
     </section>
-    <p class="firma centro">Asistente Agrobiolquim · ${FIRMA}</p>`;
+    <p class="firma centro">AgroControl · ${FIRMA}</p>`;
   pintarInstalar();
   // Nube
   const estSync = () => { const e = $('#est-sync'); if (e) e.textContent = `${S.numPendientes()} cambio(s) por subir · ${nube.estado.ultima ? 'última sincronización: ' + new Date(nube.estado.ultima).toLocaleString('es') : 'aún no sincroniza'}${nube.estado.error ? ' · ' + nube.estado.error : ''}`; };
@@ -1211,7 +1211,7 @@ function seccionEquipo() {
       <div class="pie-form"><a class="btn primario" href="#/equipo">📊 Ver el trabajo del equipo</a><button type="button" class="btn peligro" id="salir-eq">Salir del equipo</button></div>`
     : `<p class="muted">Cree un equipo para que sus ingenieros registren en sus celulares y usted vea el trabajo de todos, o únase con el código que le dio su administrador.</p>
       <div class="rejilla">
-        <label>Nombre del equipo<input id="eq-nombre" placeholder="Ej. Agrobiolquim Zona Norte" maxlength="60"></label>
+        <label>Nombre del equipo<input id="eq-nombre" placeholder="Ej. Zona Norte" maxlength="60"></label>
         <div class="pie-form"><button type="button" class="btn primario" id="crear-eq">Crear equipo (seré el administrador)</button></div>
         <label>Código de invitación<input id="eq-codigo" placeholder="ABC123" maxlength="6" autocapitalize="characters" autocomplete="off"></label>
         <div class="pie-form"><button type="button" class="btn" id="unir-eq">Unirme al equipo</button></div>
@@ -1308,11 +1308,11 @@ let pedidoInstalar = null;
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /* Instalador para Android (APK): abre esta misma app en Chrome, a pantalla completa. */
-const APK = 'descargas/Agrobiolquim.apk';
+const APK = 'descargas/AgroControl.apk';
 const esAndroid = () => /android/i.test(navigator.userAgent);
 if (new URLSearchParams(location.search).get('origen') === 'android' || document.referrer.startsWith('android-app://')) sessionStorage.setItem('agb-apk', '1');
 const enApk = () => sessionStorage.getItem('agb-apk') === '1';
-const linkApk = (cls = 'btn') => `<a class="${cls}" href="${APK}" download="Agrobiolquim.apk">⬇️ Descargar instalador (APK)</a>`;
+const linkApk = (cls = 'btn') => `<a class="${cls}" href="${APK}" download="AgroControl.apk">⬇️ Descargar instalador (APK)</a>`;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; pintarInstalar(); });
 addEventListener('appinstalled', () => { pedidoInstalar = null; toast('App instalada. Ábrala desde la pantalla de inicio.', 'ok'); pintarInstalar(); });
 function bloqueInstalar() {

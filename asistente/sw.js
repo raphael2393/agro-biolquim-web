@@ -1,5 +1,5 @@
-/* Asistente Agrobiolquim — service worker. Primero internet; sin conexión usa la copia guardada. */
-const VERSION = 'agb-asist-v6';
+/* AgroControl — service worker. Primero internet; sin conexión usa la copia guardada. */
+const VERSION = 'agb-asist-v7';
 const PRECACHE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/datos.js', 'js/ia.js', 'js/sync.js', 'js/config.js',

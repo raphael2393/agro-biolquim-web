@@ -1,4 +1,4 @@
-# Asistente Agrobiolquim
+# AgroControl (antes «Asistente Agrobiolquim»)
 
 Aplicación web (celular y computador, en español) para el trabajo de campo del ingeniero: registro de agricultores, aplicaciones con cálculo automático de la próxima fecha, dosis y costos, fecha segura de cosecha, receta en PDF, fotos con diagnóstico por IA, clima antes de aplicar, mapa de fincas con ruta de visitas, equipo de ingenieros y rotación de ingredientes activos con inteligencia artificial (Gemini). Funciona sin internet y sincroniza sola cuando vuelve la conexión.
 
@@ -29,7 +29,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/a
 
 - **Android y computador (Chrome o Edge):** la app muestra el botón **📲 Instalar app** en el inicio y en *Ajustes*. Queda con su ícono en la pantalla de inicio, se abre a pantalla completa, funciona sin internet y tiene accesos directos (mantener presionado el ícono): Registrar aplicación, Seguimiento, Nuevo agricultor y Mapa.
 - **iPhone (Safari):** *Compartir → Agregar a inicio*.
-- **Instalador Android (APK):** en el celular, *Ajustes → 🤖 Instalador para Android → Descargar instalador*, abrir `Agrobiolquim.apk` y permitir *Instalar apps desconocidas*. Enlace directo: https://raphael2393.github.io/agro-biolquim-web/asistente/descargas/Agrobiolquim.apk. El proyecto Android está en [`android/`](../android/README.md).
+- **Instalador Android (APK):** en el celular, *Ajustes → 🤖 Instalador para Android → Descargar instalador*, abrir `AgroControl.apk` y permitir *Instalar apps desconocidas*. Enlace directo: https://raphael2393.github.io/agro-biolquim-web/asistente/descargas/AgroControl.apk. El proyecto Android está en [`android/`](../android/README.md).
 
 ### Publicarla en Google Play (opcional)
 

@@ -1,11 +1,11 @@
-# Instalador Android del Asistente Agrobiolquim
+# Instalador Android de AgroControl
 
 App Android (Trusted Web Activity) que abre
 https://raphael2393.github.io/agro-biolquim-web/asistente/ en Chrome, a pantalla
 completa y con su propio ícono. No guarda datos propios: usa los mismos datos de
 la app web en ese celular.
 
-El APK ya compilado está en `asistente/descargas/Agrobiolquim.apk` y se descarga
+El APK ya compilado está en `asistente/descargas/AgroControl.apk` y se descarga
 desde la app (Ajustes → Instalador para Android).
 
 ## Volver a compilar
