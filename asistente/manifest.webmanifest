@@ -1,15 +1,32 @@
 {
+  "id": "/agro-biolquim-web/asistente/",
   "name": "Asistente Agrobiolquim",
-  "short_name": "Asistente AGB",
-  "description": "Agricultores, aplicaciones, historial semanal y rotación de ingredientes activos.",
+  "short_name": "Agrobiolquim",
+  "description": "Agricultores, aplicaciones con próxima fecha, dosis y costos, carencia, receta en PDF, fotos con diagnóstico, clima, mapa de fincas y rotación de ingredientes activos con IA. Funciona sin internet. Creada por Ing. Rafael Patiño.",
   "lang": "es",
-  "start_url": "./",
+  "dir": "ltr",
+  "start_url": "./?origen=app",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "background_color": "#0B4A2C",
   "theme_color": "#0B4A2C",
+  "categories": ["productivity", "business", "utilities"],
   "icons": [
-    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "img/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "screenshots": [
+    {"src": "img/captura-celular.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "Inicio y agenda en el celular"},
+    {"src": "img/captura-computador.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Inicio y agenda en el computador"}
+  ],
+  "shortcuts": [
+    {"name": "Registrar aplicación", "short_name": "Aplicación", "url": "./#/aplicacion/nueva", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Seguimiento semanal", "short_name": "Seguimiento", "url": "./#/seguimiento/nuevo", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Nuevo agricultor", "short_name": "Agricultor", "url": "./#/agricultor/nuevo", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Mapa y ruta de visitas", "short_name": "Mapa", "url": "./#/mapa", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]}
   ]
 }

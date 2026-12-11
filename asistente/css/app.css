@@ -274,3 +274,5 @@ ul.fuentes { font-size: .88rem; }
 .causa small { display: block; color: var(--tinta-2); margin-top: .2rem; }
 .etq.gris { background: #eef0ef; color: var(--tinta-2); }
 .cambiar-ing { text-decoration: none; font-size: .9em; margin-left: .25rem; }
+.instalar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; background: var(--dorado-50); border: 1px solid var(--dorado-claro); border-radius: var(--radio); padding: .7rem .8rem; margin: .8rem 0; }
+.instalar span { flex: 1 1 220px; }
