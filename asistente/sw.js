@@ -1,5 +1,5 @@
 /* Asistente Agrobiolquim — service worker. Primero internet; sin conexión usa la copia guardada. */
-const VERSION = 'agb-asist-v5';
+const VERSION = 'agb-asist-v6';
 const PRECACHE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/datos.js', 'js/ia.js', 'js/sync.js', 'js/config.js',
@@ -16,6 +16,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.endsWith('.apk')) return; // el instalador no se guarda en la copia sin internet
   e.respondWith(
     fetch(req)
       .then((r) => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then((x) => x.put(req, c)); } return r; })

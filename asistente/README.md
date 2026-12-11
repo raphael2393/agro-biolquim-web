@@ -29,6 +29,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/a
 
 - **Android y computador (Chrome o Edge):** la app muestra el botón **📲 Instalar app** en el inicio y en *Ajustes*. Queda con su ícono en la pantalla de inicio, se abre a pantalla completa, funciona sin internet y tiene accesos directos (mantener presionado el ícono): Registrar aplicación, Seguimiento, Nuevo agricultor y Mapa.
 - **iPhone (Safari):** *Compartir → Agregar a inicio*.
+- **Instalador Android (APK):** en el celular, *Ajustes → 🤖 Instalador para Android → Descargar instalador*, abrir `Agrobiolquim.apk` y permitir *Instalar apps desconocidas*. Enlace directo: https://raphael2393.github.io/agro-biolquim-web/asistente/descargas/Agrobiolquim.apk. El proyecto Android está en [`android/`](../android/README.md).
 
 ### Publicarla en Google Play (opcional)
 
