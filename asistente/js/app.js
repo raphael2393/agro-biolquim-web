@@ -65,7 +65,7 @@ const RUTAS = [
   [/^#\/mapa$/, () => import('./mapa.js').then((m) => m.pantallaMapa(main, { hoy: hoy(), nombreLote })), 'mapa'],
   [/^#\/equipo(?:\?.*)?$/, panelEquipo, 'equipo'],
   [/^#\/ajustes$/, ajustes, 'ajustes'],
-  [/^#\/ingeniero$/, () => registroIngeniero(true), 'ajustes'],
+  [/^#\/ingeniero$/, () => registroIngeniero(true), 'ingeniero'],
 ];
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
@@ -117,7 +117,7 @@ function inicio() {
   main.innerHTML = `
     <section class="portada">
       ${ORBITA}
-      <div><p class="saludo">${esc(saludo())}</p><h1>Asistente Agrobiolquim</h1>
+      <div><p class="saludo">${esc(saludo())} <a class="cambiar-ing" href="#/ingeniero" title="Registrar o cambiar el ingeniero">✏️</a></p><h1>Asistente Agrobiolquim</h1>
       <p class="muted">${esc(C.fechaLarga(hoy()))} · Semana ${s.semana}</p>
       <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p>
       <p class="firma">${FIRMA}</p></div>
@@ -1042,7 +1042,7 @@ function registroIngeniero(editar) {
         <label>País<select name="pais">${opts({ Ecuador: 'Ecuador', Colombia: 'Colombia' }, i.pais || 'Ecuador')}</select></label>
       </div>
       <p id="err" class="error" role="alert"></p>
-      <div class="pie-form"><button class="btn primario" type="submit">${editar ? 'Guardar' : 'Empezar'}</button>${editar ? '<a class="btn" href="#/ajustes">Cancelar</a>' : ''}</div>
+      <div class="pie-form"><button class="btn primario" type="submit">${editar ? 'Guardar' : 'Empezar'}</button>${editar ? '<a class="btn" href="javascript:history.back()">Cancelar</a>' : ''}</div>
     </form>`;
   $('#f').onsubmit = (e) => {
     e.preventDefault();
@@ -1052,7 +1052,7 @@ function registroIngeniero(editar) {
     document.body.classList.remove('sin-ingeniero');
     nube.actualizarNombre(S.ingenieroTexto()).catch(() => {});
     pintarCabecera();
-    if (editar) { toast('Datos guardados', 'ok'); location.hash = '#/ajustes'; } else { bienvenida(); location.hash = '#/'; ruta(); }
+    if (editar) { toast('Datos del ingeniero guardados', 'ok'); bienvenida(); location.hash = '#/'; } else { bienvenida(); location.hash = '#/'; ruta(); }
   };
 }
 /* Pantalla de bienvenida al abrir la app. */
@@ -1228,7 +1228,12 @@ const CLAVE_MIEMBROS = 'asistente-agrobiolquim-miembros';
 function panelEquipo() {
   const eq = nube.equipo(), ses = nube.sesion();
   if (!nube.activa || !ses || !eq) {
-    main.innerHTML = '<h1>Equipo de ingenieros</h1><p class="vacio">Para ver el trabajo del equipo, inicie sesión en la nube y cree o únase a un equipo en <a href="#/ajustes">Ajustes</a>.</p>';
+    const i = S.ingeniero();
+    main.innerHTML = `<h1>Equipo de ingenieros</h1>
+      <section class="tarjeta formulario"><h2>👷 Ingeniero de este dispositivo</h2>
+        <p><b>${esc(i?.titulo || '')} ${esc(i?.nombre || '')}</b>${i?.celular ? ` · ${esc(i.celular)}` : ''}</p>
+        <div class="pie-form"><a class="btn primario" href="#/ingeniero">✏️ Registrar o cambiar el ingeniero</a></div></section>
+      <p class="vacio">El equipo sirve para que varios ingenieros, cada uno en su celular, trabajen juntos y el administrador vea el trabajo de todos. Para eso se necesita la nube: inicie sesión y cree o únase a un equipo en <a href="#/ajustes">Ajustes</a>.</p>`;
     return;
   }
   const per = params().get('p') || 'semana', sel = params().get('u') || '';

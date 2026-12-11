@@ -69,6 +69,24 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   await page.click('.bienvenida');
   await page.waitForSelector('.bienvenida', { state: 'detached' });
   if (!(await page.textContent('.portada')).includes('Creada por Ing. Rafael Patiño')) falla('Falta la firma');
+  // El registro del ingeniero está a la vista en el menú y se puede cambiar
+  if (vista.width < 820) await page.click('#menu-btn');
+  await page.click('.nav >> text=Registro del ingeniero');
+  await page.waitForSelector('select[name=titulo]');
+  await page.selectOption('[name=titulo]', 'Ingeniera agrónoma');
+  await page.fill('[name=nombre]', 'Ana Ruiz');
+  await page.click('button[type=submit]');
+  await page.waitForSelector('.bienvenida');
+  if (!(await page.textContent('.bienvenida')).includes('Bienvenida, Ingeniera Ana Ruiz')) falla('No cambió el ingeniero');
+  await page.click('.bienvenida');
+  await page.waitForSelector('.bienvenida', { state: 'detached' });
+  await page.click('.cambiar-ing');
+  await page.selectOption('[name=titulo]', 'Ingeniero');
+  await page.fill('[name=nombre]', 'Rafael Patiño');
+  await page.click('button[type=submit]');
+  await page.click('.bienvenida');
+  await page.waitForSelector('.bienvenida', { state: 'detached' });
+  if (!(await page.textContent('.portada')).includes('Bienvenido, Ingeniero Rafael Patiño')) falla('No volvió al ingeniero');
 
   // 2. Nube y clave de IA
   await page.goto(BASE + '#/ajustes');
