@@ -2,6 +2,11 @@
 import * as S from './store.js';
 import * as C from './calc.js';
 import { MOA, MOLS, LOW_RISK, FRECUENCIAS, TIPOS, PROBLEMAS, CULTIVOS } from './datos.js';
+import { NUBE } from './config.js';
+import { Nube } from './sync.js';
+
+const nube = new Nube(NUBE);
+export const FIRMA = 'Creada por Ing. Rafael Patiño';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -76,10 +81,12 @@ const RUTAS = [
   [/^#\/productos\/([^/?]+)$/, (id) => formProducto(id), 'productos'],
   [/^#\/semana(?:\?.*)?$/, semana, 'semana'],
   [/^#\/ajustes$/, ajustes, 'ajustes'],
+  [/^#\/ingeniero$/, () => registroIngeniero(true), 'ajustes'],
 ];
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
 function ruta() {
+  if (!S.ingeniero()) { registroIngeniero(false); return; }
   const h = location.hash || '#/';
   for (const [re, fn, nav] of RUTAS) {
     const m = h.match(re);
@@ -101,7 +108,7 @@ function tarjetaAgenda(it) {
   if (!ag) return '';
   const [et, cl] = ESTADOS[it.estado];
   const cuando = it.faltan < 0 ? `hace ${-it.faltan} día${it.faltan === -1 ? '' : 's'}` : it.faltan === 0 ? 'hoy' : `en ${it.faltan} día${it.faltan === 1 ? '' : 's'}`;
-  const msg = `Hola ${ag.nombre}, le saluda ${S.cargar().ajustes.tecnico}. Le recuerdo que la próxima aplicación de ${TIPOS[a.tipo].split(' (')[0].toLowerCase()} en su cultivo de ${l?.cultivo || ''} está programada para el ${C.fechaLarga(it.proxima)}.\nÚltima aplicación (${C.fechaCorta(a.fecha)}): ${resumenProductos(a)}.`;
+  const msg = `Hola ${ag.nombre}, le saluda ${S.ingenieroTexto() || 'su técnico'}. Le recuerdo que la próxima aplicación de ${TIPOS[a.tipo].split(' (')[0].toLowerCase()} en su cultivo de ${l?.cultivo || ''} está programada para el ${C.fechaLarga(it.proxima)}.\nÚltima aplicación (${C.fechaCorta(a.fecha)}): ${resumenProductos(a)}.`;
   return `<article class="tarjeta agenda ${cl}">
     <div class="ag-fecha"><b>${esc(C.fechaCorta(it.proxima))}</b><span class="etq ${cl}">${et} · ${cuando}</span></div>
     <div class="ag-cuerpo">
@@ -125,10 +132,12 @@ function inicio() {
   main.innerHTML = `
     <section class="portada">
       ${ORBITA}
-      <div><h1>Asistente Agrobiolquim</h1>
+      <div><p class="saludo">${esc(saludo())}</p><h1>Asistente Agrobiolquim</h1>
       <p class="muted">${esc(C.fechaLarga(hoy()))} · Semana ${s.semana}</p>
-      <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p></div>
+      <p class="lema">Agricultores, aplicaciones y rotación de ingredientes activos en un solo lugar.</p>
+      <p class="firma">${FIRMA}</p></div>
     </section>
+    ${nube.activa && !nube.sesion() ? '<div class="alerta media">☁️ Sus datos están solo en este dispositivo. <a href="#/ajustes">Inicie sesión</a> para sincronizarlos con la nube.</div>' : ''}
     <div class="buscador grande">
       <input id="q" type="search" placeholder="🔎 Buscar agricultor por nombre, cédula o celular" autocomplete="off" aria-label="Buscar agricultor">
       <div id="res" class="resultados"></div>
@@ -380,7 +389,7 @@ function formAplicacion(id) {
   const desde = p.get('desde') ? d.aplicaciones.find((x) => x.id === p.get('desde')) : null;
   const x = a || {
     agricultorId: p.get('ag') || '', loteId: p.get('lote') || '', fecha: hoy(), tipo: p.get('tipo') || desde?.tipo || 'proteccion',
-    problema: desde?.problema || 'hongos', frecuencia: desde?.frecuencia || '', dias: desde?.dias || '', tecnico: d.ajustes.tecnico,
+    problema: desde?.problema || 'hongos', frecuencia: desde?.frecuencia || '', dias: desde?.dias || '', tecnico: S.ingenieroTexto(),
     agua: desde?.agua || '', productos: [{}],
   };
   main.innerHTML = `
@@ -572,7 +581,7 @@ function rotacion() {
     <div id="local"></div>
     <section class="tarjeta ia">
       <h2>🤖 Plan con inteligencia artificial</h2>
-      <p class="muted">Usa Claude (Anthropic) con el historial de este lote, sus productos y las alertas de arriba. Es una guía para el técnico: confirme siempre el registro del producto en el país, la dosis de la etiqueta y el periodo de carencia.</p>
+      <p class="muted">Usa Gemini (Google) con el historial de este lote, sus productos y las alertas de arriba. Es una guía para el técnico: confirme siempre el registro del producto en el país, la dosis de la etiqueta y el periodo de carencia.</p>
       <label class="check"><input type="checkbox" id="web" checked> Buscar en internet las marcas comerciales disponibles en el país (más lento)</label>
       <button class="btn primario" id="btn-ia" type="button">Generar plan con IA</button>
       <div id="ia-out"></div>
@@ -622,12 +631,12 @@ function rotacion() {
   $('#btn-ia').onclick = async () => {
     if (!ctxActual) { toast('Elija el agricultor y el cultivo'); return; }
     const key = S.claveIA();
-    if (!key) { $('#ia-out').innerHTML = '<div class="alerta media">Falta la clave de la IA. Agréguela en <a href="#/ajustes">Ajustes</a>.</div>'; return; }
+    if (!key) { $('#ia-out').innerHTML = '<div class="alerta media">Falta la clave de Gemini. Agréguela en <a href="#/ajustes">Ajustes</a>.</div>'; return; }
     const btn = $('#btn-ia'); btn.disabled = true; btn.textContent = 'Pensando… (puede tardar 1 a 2 minutos)';
     $('#ia-out').innerHTML = '<p class="cargando">⏳ Analizando el historial y las opciones del mercado…</p>';
     try {
       const ia = await import('./ia.js');
-      const r = await ia.recomendar({ apiKey: key, ctx: ctxActual, buscarWeb: $('#web').checked, pais: ctxActual.pais });
+      const r = await ia.recomendar({ apiKey: key, modelo: S.cargar().ajustes.modeloIA, ctx: ctxActual, buscarWeb: $('#web').checked });
       $('#ia-out').innerHTML = pintarIA(r, ctxActual);
       $('#copiar-ia')?.addEventListener('click', () => navigator.clipboard?.writeText($('#ia-res').innerText).then(() => toast('Plan copiado', 'ok')));
     } catch (e) {
@@ -640,14 +649,15 @@ function rotacion() {
 function pintarIA(r, ctx) {
   const ag = S.agricultor($('#f').elements.ag.value);
   const plan = (r.plan || []).map((x) => `<tr><td>${esc(x.orden)}</td><td>${esc(x.fecha_sugerida)}</td><td><b>${esc(x.producto)}</b><small>${esc(x.ingrediente_activo)}</small></td><td>${esc(x.grupo)}</td><td>${esc(x.dosis_referencia)}</td><td>${esc(x.motivo)}</td></tr>`).join('');
-  const texto = `Plan de rotación — ${ctx.cultivo} (${ctx.problema})\n${(r.plan || []).map((x) => `${x.orden}. ${x.fecha_sugerida}: ${x.producto} (${x.ingrediente_activo}, ${x.grupo}) — ${x.dosis_referencia}`).join('\n')}`;
+  const texto = `Plan de rotación — ${ctx.cultivo} (${ctx.problema})\n${S.ingenieroTexto() ? 'Recomienda: ' + S.ingenieroTexto() + '\n' : ''}${(r.plan || []).map((x) => `${x.orden}. ${x.fecha_sugerida}: ${x.producto} (${x.ingrediente_activo}, ${x.grupo}) — ${x.dosis_referencia}`).join('\n')}`;
   return `<div id="ia-res">
     <p>${esc(r.resumen)}</p>
     ${(r.alertas || []).map((a) => `<div class="alerta media">⚠️ ${esc(a)}</div>`).join('')}
     ${plan ? `<h3>Plan propuesto</h3><div class="tabla-env"><table><thead><tr><th>#</th><th>Fecha</th><th>Producto</th><th>Grupo</th><th>Dosis</th><th>Por qué</th></tr></thead><tbody>${plan}</tbody></table></div>` : ''}
     ${(r.opciones_mercado || []).length ? `<h3>Mejores opciones del mercado</h3><div class="tabla-env"><table><thead><tr><th>Ingrediente activo</th><th>Grupo</th><th>Marcas de ejemplo</th><th>Nota</th></tr></thead><tbody>${r.opciones_mercado.map((o) => `<tr><td>${esc(o.ingrediente_activo)}</td><td>${esc(o.grupo)}</td><td>${esc(o.ejemplos_comerciales)}</td><td>${esc(o.nota)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${(r.buenas_practicas || []).length ? `<h3>Buenas prácticas</h3><ul>${r.buenas_practicas.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
-    <p class="nota">Generado por IA. Debe validarlo el técnico antes de aplicarlo.</p>
+    ${(r.fuentes || []).length ? `<h3>Fuentes consultadas</h3><ul class="fuentes">${r.fuentes.map((x) => `<li><a href="${esc(/^https?:/.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener">${esc(x.titulo)}</a></li>`).join('')}</ul>` : ''}
+    <p class="nota">Generado por IA (Gemini). Debe validarlo el ingeniero antes de aplicarlo.</p>
   </div>
   <div class="pie-form">
     <button class="btn chico" id="copiar-ia" type="button">📋 Copiar</button>
@@ -735,41 +745,160 @@ function formProducto(id) {
   };
 }
 
+/* ============================================================ Ingeniero: registro y bienvenida */
+const TITULOS = { 'Ingeniero': 'Ing.', 'Ingeniera': 'Ing.', 'Ingeniero agrónomo': 'Ing. Agr.', 'Ingeniera agrónoma': 'Ing. Agr.', 'Técnico': 'Téc.', 'Técnica': 'Téc.' };
+const femenino = (t) => /a$|agrónoma/.test(t || '');
+function saludo() {
+  const i = S.ingeniero();
+  if (!i) return '';
+  const t = (i.titulo || 'Ingeniero').split(' ')[0];
+  return `${femenino(i.titulo) ? 'Bienvenida' : 'Bienvenido'}, ${t} ${i.nombre}`;
+}
+function registroIngeniero(editar) {
+  const i = S.ingeniero() || { titulo: 'Ingeniero', pais: S.cargar().ajustes.pais };
+  document.body.classList.toggle('sin-ingeniero', !S.ingeniero());
+  main.innerHTML = `
+    <section class="portada registro">${ORBITA}
+      <div><h1>${editar ? 'Datos del ingeniero' : 'Bienvenido al Asistente Agrobiolquim'}</h1>
+      <p class="lema">${editar ? 'Estos datos aparecen en el saludo, en los recordatorios y en las aplicaciones que registre.' : 'Antes de empezar, registre al ingeniero que va a usar la aplicación en este dispositivo.'}</p>
+      <p class="firma">${FIRMA}</p></div>
+    </section>
+    <form id="f" class="tarjeta formulario" novalidate>
+      <div class="rejilla">
+        <label>Título<select name="titulo">${Object.keys(TITULOS).map((t) => `<option${t === i.titulo ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>Nombre completo *<input name="nombre" required autocomplete="name" value="${esc(i.nombre || '')}"></label>
+        <label>Celular<input name="celular" type="tel" inputmode="tel" value="${esc(i.celular || '')}"></label>
+        <label>País<select name="pais">${opts({ Ecuador: 'Ecuador', Colombia: 'Colombia' }, i.pais || 'Ecuador')}</select></label>
+      </div>
+      <p id="err" class="error" role="alert"></p>
+      <div class="pie-form"><button class="btn primario" type="submit">${editar ? 'Guardar' : 'Empezar'}</button>${editar ? '<a class="btn" href="#/ajustes">Cancelar</a>' : ''}</div>
+    </form>`;
+  $('#f').onsubmit = (e) => {
+    e.preventDefault();
+    const f = e.target, nombre = f.nombre.value.trim().replace(/\s+/g, ' ');
+    if (nombre.length < 3) { $('#err').textContent = 'Escriba su nombre completo.'; return; }
+    S.guardarAjustes({ ingeniero: { titulo: f.titulo.value, abrev: TITULOS[f.titulo.value], nombre, celular: f.celular.value.trim(), pais: f.pais.value }, pais: f.pais.value });
+    document.body.classList.remove('sin-ingeniero');
+    pintarCabecera();
+    if (editar) { toast('Datos guardados', 'ok'); location.hash = '#/ajustes'; } else { bienvenida(); location.hash = '#/'; ruta(); }
+  };
+}
+/* Pantalla de bienvenida al abrir la app. */
+function bienvenida() {
+  if (!S.ingeniero()) return;
+  const d = document.createElement('div');
+  d.className = 'bienvenida'; d.setAttribute('role', 'status');
+  d.innerHTML = `${ORBITA}<p class="b-saludo">${esc(saludo())}</p><p class="b-app">Asistente Agrobiolquim</p><p class="firma">${FIRMA}</p>`;
+  document.body.append(d);
+  const cerrar = () => { d.classList.add('fuera'); setTimeout(() => d.remove(), 450); };
+  d.addEventListener('click', cerrar);
+  setTimeout(cerrar, 2200);
+}
+
+/* ============================================================ Estado de la nube en la cabecera */
+function pintarCabecera() {
+  $('#cab-ing').textContent = S.ingenieroTexto();
+  const chip = $('#chip-sync'), n = S.numPendientes(), e = nube.estado;
+  if (!nube.activa || !nube.sesion()) {
+    chip.textContent = navigator.onLine === false ? '📴 Sin internet' : '📱 Solo local'; chip.className = 'chip-sync';
+    chip.title = nube.activa ? 'Inicie sesión en Ajustes para sincronizar' : 'La nube no está configurada';
+    return;
+  }
+  const [t, c] = navigator.onLine === false || e.fase === 'sin-internet' ? [`📴 Sin internet${n ? ` (${n})` : ''}`, 'off']
+    : e.fase === 'sincronizando' ? ['🔄 Sincronizando', '']
+    : e.fase === 'error' ? ['⚠️ Error de nube', 'err']
+    : n ? [`⏫ ${n} por subir`, ''] : ['✅ Al día', 'ok'];
+  chip.textContent = t; chip.className = `chip-sync ${c}`; chip.title = (n ? `${n} cambio(s) guardados en este equipo, se subirán al volver internet. ` : '') + (e.error || (e.ultima ? `Última sincronización: ${new Date(e.ultima).toLocaleString('es')}` : ''));
+}
+
 /* ============================================================ Ajustes y respaldos */
 function ajustes() {
-  const aj = S.cargar().ajustes;
+  const aj = S.cargar().ajustes, i = S.ingeniero();
   const k = S.claveIA();
+  const ses = nube.sesion();
   main.innerHTML = `
     <h1>Ajustes</h1>
-    <form id="f" class="tarjeta formulario">
-      <div class="rejilla">
-        <label>Técnico responsable (aparece en recordatorios)<input name="tecnico" value="${esc(aj.tecnico)}"></label>
-        <label>País por defecto<select name="pais">${opts({ Ecuador: 'Ecuador', Colombia: 'Colombia' }, aj.pais)}</select></label>
-      </div>
-      <button class="btn primario" type="submit">Guardar</button>
-    </form>
     <section class="tarjeta formulario">
-      <h2>🤖 Inteligencia artificial</h2>
-      <p class="muted">Para el plan de rotación con IA se necesita una clave de la API de Anthropic (Claude). Se crea en <b>console.anthropic.com</b> → API Keys, y el consumo se paga allí. La clave se guarda <b>solo en este dispositivo</b> y nunca se incluye en los respaldos. Úsela solo en sus propios equipos.</p>
-      <label>Clave de la API<input id="clave" type="password" autocomplete="off" placeholder="sk-ant-..." value="${k ? '••••••••' + esc(k.slice(-4)) : ''}"></label>
-      <div class="pie-form"><button class="btn primario" id="g-clave" type="button">Guardar clave</button>${k ? '<button class="btn peligro" id="b-clave" type="button">Quitar clave</button>' : ''}</div>
+      <h2>👷 Ingeniero de este dispositivo</h2>
+      <p><b>${esc(i?.titulo || '')} ${esc(i?.nombre || '')}</b>${i?.celular ? ` · ${esc(i.celular)}` : ''}${i?.pais ? ` · ${esc(i.pais)}` : ''}</p>
+      <div class="pie-form"><a class="btn" href="#/ingeniero">✏️ Cambiar datos del ingeniero</a></div>
+    </section>
+    <section class="tarjeta formulario">
+      <h2>☁️ Sincronización con la nube</h2>
+      ${!nube.activa ? `<p class="muted">La nube no está configurada: los datos se guardan solo en este dispositivo. Para usar varios celulares, llene <code>asistente/js/config.js</code> con los datos de Supabase (ver instrucciones en <code>asistente/README.md</code>).</p>`
+      : ses ? `<p>Sesión iniciada como <b>${esc(ses.correo)}</b>. La app guarda primero en este dispositivo (funciona sin internet) y sube y baja los cambios en cuanto hay conexión.</p>
+        <p class="muted" id="est-sync"></p>
+        <div class="pie-form"><button class="btn primario" id="sync-ya" type="button">🔄 Sincronizar ahora</button><button class="btn peligro" id="salir" type="button">Cerrar sesión</button></div>`
+      : `<p class="muted">Inicie sesión una vez (con internet) para que sus datos se guarden también en la nube y lleguen a sus otros dispositivos. Después la app funciona aunque no haya señal.</p>
+        <form id="f-nube" class="rejilla" novalidate>
+          <label>Correo<input name="correo" type="email" autocomplete="email" required></label>
+          <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required minlength="6"></label>
+        </form>
+        <p id="err-nube" class="error" role="alert"></p>
+        <div class="pie-form"><button class="btn primario" id="entrar" type="button">Entrar</button><button class="btn" id="crear" type="button">Crear cuenta</button></div>`}
+    </section>
+    <section class="tarjeta formulario">
+      <h2>🤖 Inteligencia artificial (Gemini)</h2>
+      <p class="muted">El plan de rotación con IA usa Gemini, de Google. Cree una clave gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (con el plan gratuito hay un límite de consultas por día). La clave se guarda <b>solo en este dispositivo</b> y nunca va en los respaldos ni en la nube.</p>
+      <label>Clave de Gemini<input id="clave" type="password" autocomplete="off" placeholder="AIza..." value="${k ? '••••••••' + esc(k.slice(-4)) : ''}"></label>
+      <label>Modelo<select id="modelo"><option value="${esc(aj.modeloIA)}">${esc(aj.modeloIA)}</option></select></label>
+      <p id="est-ia" class="muted"></p>
+      <div class="pie-form"><button class="btn primario" id="g-clave" type="button">Guardar clave</button>${k ? '<button class="btn" id="probar" type="button">Probar clave y ver modelos</button><button class="btn peligro" id="b-clave" type="button">Quitar clave</button>' : ''}</div>
     </section>
     <section class="tarjeta formulario">
       <h2>💾 Respaldos</h2>
-      <p class="muted">Los datos se guardan en este navegador. Descargue un respaldo con frecuencia y úselo para pasar los datos a otro celular o computador.</p>
+      <p class="muted">Descargue un respaldo con frecuencia, sobre todo si no usa la nube.</p>
       <div class="pie-form">
         <button class="btn primario" id="desc" type="button">⬇️ Descargar respaldo</button>
         <label class="btn">⬆️ Restaurar (combinar)<input type="file" id="rest-c" accept=".json,application/json" hidden></label>
         <label class="btn peligro">Restaurar (reemplazar todo)<input type="file" id="rest-r" accept=".json,application/json" hidden></label>
       </div>
-    </section>`;
-  $('#f').onsubmit = (e) => { e.preventDefault(); S.guardarAjustes({ tecnico: e.target.tecnico.value.trim(), pais: e.target.pais.value }); toast('Ajustes guardados', 'ok'); };
+    </section>
+    <p class="firma centro">Asistente Agrobiolquim · ${FIRMA}</p>`;
+  // Nube
+  const estSync = () => { const e = $('#est-sync'); if (e) e.textContent = `${S.numPendientes()} cambio(s) por subir · ${nube.estado.ultima ? 'última sincronización: ' + new Date(nube.estado.ultima).toLocaleString('es') : 'aún no sincroniza'}${nube.estado.error ? ' · ' + nube.estado.error : ''}`; };
+  estSync();
+  $('#sync-ya')?.addEventListener('click', async () => { await nube.sincronizar(); estSync(); toast(nube.estado.fase === 'al-dia' ? 'Sincronizado' : nube.estado.fase === 'sin-internet' ? 'Sin internet: se sincronizará al volver la conexión' : 'No se pudo sincronizar', nube.estado.fase === 'al-dia' ? 'ok' : 'error'); });
+  $('#salir')?.addEventListener('click', async () => {
+    const n = S.numPendientes();
+    if (!await confirmar(n ? `Hay ${n} cambio(s) sin subir a la nube. Si cierra la sesión quedarán solo en este dispositivo. ¿Cerrar sesión?` : '¿Cerrar la sesión de la nube en este dispositivo?', 'Cerrar sesión')) return;
+    nube.salir(); pintarCabecera(); ajustes();
+  });
+  const acceso = (crear) => async () => {
+    const f = $('#f-nube'), correo = f.correo.value.trim(), clave = f.clave.value;
+    if (!correo || clave.length < 6) { $('#err-nube').textContent = 'Escriba el correo y una contraseña de al menos 6 caracteres.'; return; }
+    $('#err-nube').textContent = '';
+    try {
+      const r = crear ? await nube.registrar(correo, clave) : await nube.entrar(correo, clave);
+      if (r === 'confirmar') { $('#err-nube').textContent = 'Cuenta creada. Revise su correo para confirmarla y luego use «Entrar».'; return; }
+      // Los datos que ya estaban en este dispositivo se suben a la cuenta.
+      S.restaurar(S.respaldo(), 'reemplazar');
+      toast('Sesión iniciada. Sincronizando…', 'ok');
+      await nube.sincronizar(); pintarCabecera(); ajustes();
+    } catch (er) { $('#err-nube').textContent = er instanceof TypeError ? 'Sin internet: para iniciar sesión la primera vez se necesita conexión.' : er.message; }
+  };
+  $('#entrar')?.addEventListener('click', acceso(false));
+  $('#crear')?.addEventListener('click', acceso(true));
+  // IA
+  $('#modelo').onchange = (e) => { S.guardarAjustes({ modeloIA: e.target.value }); toast('Modelo guardado', 'ok'); };
   $('#g-clave').onclick = () => { const v = $('#clave').value.trim(); if (!v || v.startsWith('••')) { toast('Pegue la clave completa'); return; } S.guardarClaveIA(v); toast('Clave guardada en este dispositivo', 'ok'); ajustes(); };
   $('#b-clave')?.addEventListener('click', () => { S.guardarClaveIA(''); toast('Clave eliminada'); ajustes(); });
+  $('#probar')?.addEventListener('click', async () => {
+    $('#est-ia').textContent = 'Probando…';
+    try {
+      const ia = await import('./ia.js');
+      const ms = await ia.modelos(S.claveIA());
+      if (!ms.length) { $('#est-ia').textContent = 'La clave funciona, pero no se encontraron modelos Gemini.'; return; }
+      const act = aj.modeloIA;
+      $('#modelo').innerHTML = (ms.some((m) => m.id === act) ? [] : [{ id: act, nombre: `${act} (no disponible)` }]).concat(ms).map((m) => `<option value="${esc(m.id)}"${m.id === act ? ' selected' : ''}>${esc(m.nombre)} · ${esc(m.id)}</option>`).join('');
+      $('#est-ia').textContent = `✅ La clave funciona. ${ms.length} modelos disponibles: elija uno en la lista.`;
+    } catch (er) { $('#est-ia').textContent = '⚠️ ' + (er?.message || er); }
+  });
+  // Respaldos
   $('#desc').onclick = () => descargar(`asistente-agrobiolquim-${hoy()}.json`, S.respaldo(), 'application/json');
   const rest = (modo) => async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    if (modo === 'reemplazar' && !await confirmar('Esto borrará los datos actuales de este dispositivo y los cambiará por los del archivo. ¿Continuar?')) return;
+    if (modo === 'reemplazar' && !await confirmar('Esto borrará los datos actuales y los cambiará por los del archivo (también en la nube, si tiene sesión). ¿Continuar?')) return;
     try { S.restaurar(await file.text(), modo); toast('Respaldo restaurado', 'ok'); location.hash = '#/'; } catch (er) { toast(er.message, 'error'); }
   };
   $('#rest-c').onchange = rest('combinar');
@@ -779,4 +908,12 @@ function ajustes() {
 /* ============================================================ Arranque */
 $('#menu-btn').onclick = () => { const ab = document.body.classList.toggle('nav-abierta'); $('#menu-btn').setAttribute('aria-expanded', ab); };
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+addEventListener('online', pintarCabecera);
+addEventListener('offline', pintarCabecera);
+S.alCambiar(pintarCabecera);
+nube.alCambiar(pintarCabecera);
+/* Si llegan datos de otro dispositivo, se vuelve a pintar la pantalla, salvo que se esté llenando un formulario. */
+nube.iniciar(() => { if (!/nuev|editar|aplicacion\/|seguimiento\/|productos\/|ingeniero|ajustes/.test(location.hash)) ruta(); });
+pintarCabecera();
+bienvenida();
 ruta();

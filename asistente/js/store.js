@@ -1,68 +1,109 @@
-/* Almacenamiento local (en este navegador) y respaldos. La clave de la IA se guarda aparte y nunca va en los respaldos. */
+/* Almacenamiento: todo se guarda primero en este dispositivo (funciona sin internet).
+   Cada cambio queda en una lista de pendientes que sync.js sube a la nube cuando hay conexión.
+   La clave de la IA se guarda aparte y nunca va en los respaldos ni en la nube. */
 const CLAVE = 'asistente-agrobiolquim-v1';
 const CLAVE_IA = 'asistente-agrobiolquim-ia';
+const CLAVE_PEND = 'asistente-agrobiolquim-pendientes';
+export const COLECCIONES = ['agricultores', 'aplicaciones', 'seguimientos', 'productos'];
 
-const vacio = () => ({ v: 1, agricultores: [], aplicaciones: [], seguimientos: [], productos: [], ajustes: { tecnico: 'Ing. Agr. Rafael Patiño', pais: 'Ecuador' } });
+const vacio = () => ({ v: 1, agricultores: [], aplicaciones: [], seguimientos: [], productos: [], ajustes: { pais: 'Ecuador', modeloIA: 'gemini-2.5-flash' } });
 
-export const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+export const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)));
+const ahora = () => new Date().toISOString();
 
 let datos = null;
+let pend = null;
+const oyentes = new Set();
+export const alCambiar = (fn) => oyentes.add(fn);
+const avisar = () => oyentes.forEach((fn) => { try { fn(); } catch { /* nada */ } });
+
 export function cargar() {
   if (datos) return datos;
   try { datos = { ...vacio(), ...JSON.parse(localStorage.getItem(CLAVE) || 'null') }; } catch { datos = vacio(); }
-  datos.productos ||= [];
+  COLECCIONES.forEach((c) => { datos[c] ||= []; });
   datos.ajustes = { ...vacio().ajustes, ...(datos.ajustes || {}) };
   return datos;
 }
 export function guardar() { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
 
+/* ---------- Pendientes de subir a la nube: { 'coleccion|id': true } ---------- */
+export function pendientes() {
+  if (!pend) { try { pend = JSON.parse(localStorage.getItem(CLAVE_PEND) || '{}'); } catch { pend = {}; } }
+  return pend;
+}
+function marcar(col, id) { pendientes()[`${col}|${id}`] = true; localStorage.setItem(CLAVE_PEND, JSON.stringify(pend)); avisar(); }
+export function desmarcar(claves) { claves.forEach((k) => delete pendientes()[k]); localStorage.setItem(CLAVE_PEND, JSON.stringify(pend)); avisar(); }
+export const numPendientes = () => Object.keys(pendientes()).length;
+/* Para subir: el registro actual o, si se borró, una marca de borrado. */
+export function registroPendiente(clave) {
+  const [col, id] = clave.split('|');
+  const r = cargar()[col]?.find((x) => x.id === id);
+  return { coleccion: col, id, datos: r || null, borrado: !r };
+}
+/* Aplicar lo que llega de la nube (no pisa lo que aún está pendiente de subir en este dispositivo). */
+export function aplicarRemoto(filas) {
+  const d = cargar(), p = pendientes();
+  let cambio = false;
+  for (const f of filas) {
+    if (!COLECCIONES.includes(f.coleccion) || p[`${f.coleccion}|${f.id}`]) continue;
+    const i = d[f.coleccion].findIndex((x) => x.id === f.id);
+    if (f.borrado) { if (i >= 0) { d[f.coleccion].splice(i, 1); cambio = true; } continue; }
+    const r = { ...f.datos, id: f.id };
+    if (i >= 0) { if (JSON.stringify(d[f.coleccion][i]) !== JSON.stringify(r)) { d[f.coleccion][i] = r; cambio = true; } } else { d[f.coleccion].push(r); cambio = true; }
+  }
+  if (cambio) guardar();
+  return cambio;
+}
+
 export const agricultor = (id) => cargar().agricultores.find((a) => a.id === id);
 export const lote = (ag, loteId) => ag?.lotes.find((l) => l.id === loteId);
 
-export function guardarAgricultor(a) {
-  const d = cargar();
-  const i = d.agricultores.findIndex((x) => x.id === a.id);
-  if (i >= 0) d.agricultores[i] = { ...a, editado: new Date().toISOString() };
-  else d.agricultores.push({ ...a, id: a.id || uid(), creado: new Date().toISOString() });
-  guardar();
-  return a.id || d.agricultores.at(-1).id;
-}
-export function borrarAgricultor(id) {
-  const d = cargar();
-  d.agricultores = d.agricultores.filter((a) => a.id !== id);
-  d.aplicaciones = d.aplicaciones.filter((a) => a.agricultorId !== id);
-  d.seguimientos = d.seguimientos.filter((a) => a.agricultorId !== id);
-  guardar();
-}
-
 function upsert(lista, obj) {
   const d = cargar();
-  const i = d[lista].findIndex((x) => x.id === obj.id);
-  if (i >= 0) d[lista][i] = { ...d[lista][i], ...obj, editado: new Date().toISOString() };
-  else d[lista].push({ ...obj, id: obj.id || uid(), creado: new Date().toISOString() });
-  guardar();
+  const i = obj.id ? d[lista].findIndex((x) => x.id === obj.id) : -1;
+  let id;
+  if (i >= 0) { d[lista][i] = { ...d[lista][i], ...obj, editado: ahora() }; id = obj.id; }
+  else { id = obj.id || uid(); d[lista].push({ ...obj, id, creado: ahora(), por: ingenieroTexto() }); }
+  guardar(); marcar(lista, id);
+  return id;
 }
+export const guardarAgricultor = (a) => upsert('agricultores', a);
 export const guardarAplicacion = (a) => upsert('aplicaciones', a);
 export const guardarSeguimiento = (s) => upsert('seguimientos', s);
 export const guardarProducto = (p) => upsert('productos', p);
 export const misProductos = () => cargar().productos || [];
-export function borrar(lista, id) { const d = cargar(); d[lista] = d[lista].filter((x) => x.id !== id); guardar(); }
 
+export function borrar(lista, id) {
+  const d = cargar(); d[lista] = d[lista].filter((x) => x.id !== id); guardar(); marcar(lista, id);
+}
+export function borrarAgricultor(id) {
+  const d = cargar();
+  for (const col of ['aplicaciones', 'seguimientos']) d[col].filter((a) => a.agricultorId === id).forEach((a) => borrar(col, a.id));
+  borrar('agricultores', id);
+}
+
+/* ---------- Ajustes y el ingeniero que usa la app (propios de este dispositivo) ---------- */
 export function guardarAjustes(aj) { cargar().ajustes = { ...cargar().ajustes, ...aj }; guardar(); }
+export const ingeniero = () => cargar().ajustes.ingeniero || null;
+export function ingenieroTexto() {
+  const i = ingeniero();
+  return i ? `${i.abrev ? i.abrev + ' ' : ''}${i.nombre}` : '';
+}
 
 /* ---------- Respaldos ---------- */
-export function respaldo() { return JSON.stringify({ app: 'asistente-agrobiolquim', fecha: new Date().toISOString(), ...cargar() }, null, 1); }
+export function respaldo() { return JSON.stringify({ app: 'asistente-agrobiolquim', fecha: ahora(), ...cargar() }, null, 1); }
 export function restaurar(texto, modo) {
   const r = JSON.parse(texto);
   if (r.app !== 'asistente-agrobiolquim' || !Array.isArray(r.agricultores)) throw new Error('El archivo no es un respaldo del Asistente Agrobiolquim.');
   const d = cargar();
   if (modo === 'reemplazar') {
-    datos = { ...vacio(), agricultores: r.agricultores, aplicaciones: r.aplicaciones || [], seguimientos: r.seguimientos || [], productos: r.productos || [], ajustes: { ...vacio().ajustes, ...(r.ajustes || {}) } };
+    COLECCIONES.forEach((c) => d[c].forEach((x) => marcar(c, x.id)));
+    COLECCIONES.forEach((c) => { d[c] = r[c] || []; });
+    COLECCIONES.forEach((c) => d[c].forEach((x) => marcar(c, x.id)));
   } else {
-    for (const lista of ['agricultores', 'aplicaciones', 'seguimientos', 'productos']) {
-      d[lista] ||= [];
-      const ids = new Set(d[lista].map((x) => x.id));
-      (r[lista] || []).forEach((x) => { if (!ids.has(x.id)) d[lista].push(x); });
+    for (const c of COLECCIONES) {
+      const ids = new Set(d[c].map((x) => x.id));
+      (r[c] || []).forEach((x) => { if (!ids.has(x.id)) { d[c].push(x); marcar(c, x.id); } });
     }
   }
   guardar();

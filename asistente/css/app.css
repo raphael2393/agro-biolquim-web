@@ -188,3 +188,27 @@ td small { display: block; color: var(--tinta-2); }
 .dialogo { position: fixed; inset: 0; background: rgba(6, 30, 18, .55); display: grid; place-items: center; z-index: 60; padding: 1rem; }
 .dialogo-caja { background: #fff; border-radius: 14px; padding: 1.2rem; max-width: 420px; width: 100%; box-shadow: var(--sombra); }
 .dialogo-caja p { margin: 0 0 .5rem; font-size: 1.05rem; }
+
+/* ---------- Ingeniero, bienvenida, firma y sincronización ---------- */
+.cab-der { margin-left: auto; display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.cab-ing { color: var(--dorado-claro); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
+.chip-sync { font-size: .78rem; padding: .25rem .6rem; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .35); color: #fff; white-space: nowrap; }
+.chip-sync.ok { border-color: var(--lima); color: var(--lima); }
+.chip-sync.off { border-color: var(--tierra); color: var(--tierra); }
+.chip-sync.err { background: var(--rojo); border-color: var(--rojo); }
+.saludo { margin: 0 0 .2rem; color: var(--lima); font-weight: 700; font-size: 1.1rem; }
+.firma { margin: .6rem 0 0; font-size: .82rem; color: var(--dorado-claro); font-style: italic; letter-spacing: .02em; }
+.firma.centro { text-align: center; color: var(--tinta-2); }
+.nav-firma { margin: .6rem .8rem 0; font-size: .78rem; color: var(--tinta-2); font-style: italic; line-height: 1.35; }
+.sin-ingeniero .nav, .sin-ingeniero .menu-btn, .sin-ingeniero .cab-der { display: none; }
+.sin-ingeniero .marco { grid-template-columns: 1fr; }
+.bienvenida { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; background: radial-gradient(circle at 50% 40%, #145a36, var(--bosque) 70%); color: #fff; text-align: center; padding: 1rem; transition: opacity .45s; animation: aparecer .35s ease-out; cursor: pointer; }
+.bienvenida.fuera { opacity: 0; }
+.bienvenida .orbita { --s: min(60vw, 260px); margin-bottom: .8rem; }
+.b-saludo { font-size: clamp(1.4rem, 5vw, 2rem); font-weight: 800; margin: 0; }
+.b-app { margin: 0; color: var(--lima); font-weight: 600; }
+@keyframes aparecer { from { opacity: 0; transform: scale(.98); } }
+ul.fuentes { font-size: .88rem; }
+@media (max-width: 820px) { .cab-ing { display: none; } }
+@media (prefers-reduced-motion: reduce) { .bienvenida { animation: none; } }
+@media (max-width: 460px) { .cab-marca b { font-size: .9rem; letter-spacing: .04em; } .cab-marca small { font-size: .7rem; } .cab { gap: .4rem; padding-inline: .5rem; } .chip-sync { font-size: .72rem; padding: .2rem .45rem; } }

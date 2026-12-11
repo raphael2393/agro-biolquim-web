@@ -25,7 +25,7 @@ Sitio estático (un solo `index.html`, sin dependencias de compilación). Se pue
 Aplicación interna en `facturacion/` (clientes, ventas Colombia/Ecuador, venta de plantas, recibos de anticipo, PDF, historial y respaldos). Instrucciones en `facturacion/README.md`.
 
 ## Asistente Agrobiolquim
-Aplicación de campo en `asistente/`: agricultores (cédula, celular, GPS, cultivos y extensión), aplicaciones con próxima fecha automática (semanal, quincenal, mensual), historial semanal, búsqueda rápida y rotación de ingredientes activos con IA. Instrucciones en `asistente/README.md`.
+Aplicación de campo en `asistente/`: agricultores (cédula, celular, GPS, cultivos y extensión), aplicaciones con próxima fecha automática (semanal, quincenal, mensual), historial semanal, búsqueda rápida, mis productos, rotación de ingredientes activos con IA (Gemini), bienvenida al ingeniero y trabajo sin internet con sincronización. Creada por Ing. Rafael Patiño. Instrucciones en `asistente/README.md`.
 
 ## Estructura
 - `assets/productos/` — imagen de cada envase (`.webp`); `assets/productos/mini/` — versión liviana para el catálogo.
