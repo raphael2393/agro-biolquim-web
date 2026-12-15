@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analizar, formular } from '../js/motor.js';
+import { analizar, formular, alternativasFormula } from '../js/motor.js';
 import { claseTextural } from '../js/rangos.js';
 import { CULTIVOS } from '../js/cultivos.js';
 
@@ -87,4 +87,23 @@ test('salinidad: pérdida estimada y alerta', () => {
   const r = analizar({ datos: { cultivo: 'frejol', rend: 2 }, suelo: { ph: 7.9, ce: 3, na: 3, ca: 8, mg: 3, k: 0.5 }, foliar: {} });
   assert.ok(r.suelo.alertas.some((a) => /38%/.test(a)), r.suelo.alertas.join('|'));
   assert.ok(r.foliares.some((f) => f.n === 'Fe'), 'pH alto pide Fe foliar');
+});
+
+test('alternativa con fórmula completa: nunca pasa la necesidad y la completa', () => {
+  const nec = { N: 275, P: 85, K: 315, Mg: 75, Ca: 0, S: 35 };
+  const alt = alternativasFormula(nec, { c: { cl: false, ce: null }, s: { ph: 5.5 }, op: {} });
+  assert.ok(alt.length >= 2);
+  for (const a of alt) {
+    const real = { N: 0, P: 0, K: 0 };
+    for (const p of a.productos) for (const k of Object.keys(real)) real[k] += ({ f_25_4_24: { N: 25, P: 4, K: 24 }, f_17_6_18_2: { N: 17, P: 6, K: 18 }, f_17_17_17: { N: 17, P: 17, K: 17 }, f_15_15_15: { N: 15, P: 15, K: 15 }, f_8_20_20: { N: 8, P: 20, K: 20 } }[p.id]?.[k] || { dap: { N: 18, P: 46 }, kcl: { K: 60 }, urea: { N: 46 }, sulfato_amonio: { N: 21 } }[p.id]?.[k] || 0) * p.kg / 100;
+    for (const k of ['N', 'P', 'K']) assert.ok(real[k] >= nec[k] * 0.93, `${a.nombre} ${k}: ${real[k]}`);
+  }
+  assert.equal(alt[0].id, 'f_25_4_24');
+});
+
+test('complemento Agro Biolquim según el diagnóstico', () => {
+  const r = analizar({ datos: { cultivo: 'cacao', rend: 1.5 }, suelo: { ph: 5.1, mo: 1.2, p: 4, k: 0.1, ca: 3, mg: 0.6, ce: 0.3 }, foliar: { Zn: 12, B: 15, K: 1.0 } });
+  const ids = r.complementos.map((p) => p.id);
+  assert.ok(ids.includes('total-green') && ids.includes('humiroot') && ids.includes('proroot') && ids.includes('frutaliv'), ids.join());
+  assert.ok(r.complementos.every((p) => p.url.startsWith('../productos/')));
 });

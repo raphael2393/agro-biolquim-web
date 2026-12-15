@@ -78,7 +78,17 @@ export const FERT = {
   borax: { nombre: 'Bórax (11% B)', B: 11 },
   sulfato_zn: { nombre: 'Sulfato de zinc monohidratado (35% Zn)', Zn: 35, S: 17 },
   sulfato_cu: { nombre: 'Sulfato de cobre (25% Cu)', Cu: 25, S: 12 },
+  // Fórmulas completas comunes en Ecuador y Colombia
+  f_10_30_10: { nombre: 'Fórmula 10-30-10', N: 10, P: 30, K: 10, formula: true },
+  f_12_24_12: { nombre: 'Fórmula 12-24-12', N: 12, P: 24, K: 12, formula: true },
+  f_13_26_6: { nombre: 'Fórmula 13-26-6', N: 13, P: 26, K: 6, formula: true },
+  f_8_20_20: { nombre: 'Fórmula 8-20-20', N: 8, P: 20, K: 20, formula: true },
+  f_15_15_15: { nombre: 'Fórmula 15-15-15 (triple 15)', N: 15, P: 15, K: 15, formula: true },
+  f_17_17_17: { nombre: 'Fórmula 17-17-17 (triple 17)', N: 17, P: 17, K: 17, formula: true },
+  f_17_6_18_2: { nombre: 'Fórmula 17-6-18-2 (MgO)', N: 17, P: 6, K: 18, Mg: 2, formula: true },
+  f_25_4_24: { nombre: 'Fórmula 25-4-24', N: 25, P: 4, K: 24, formula: true },
 };
+export const FORMULAS = Object.keys(FERT).filter((k) => FERT[k].formula);
 
 /* Materiales de encalado: poder relativo de neutralización total (PRNT, %) y aporte de CaO y MgO. */
 export const CALES = {

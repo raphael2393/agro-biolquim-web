@@ -55,7 +55,7 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   await page.click('#usar-interpretar');
   await page.getByRole('heading', { name: 'Informe de interpretación' }).waitFor();
   const inf = await page.textContent('main');
-  for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
+  for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis', 'Complemento Agro Biolquim', 'Alternativa con fórmula completa']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
   if (out) await page.screenshot({ path: `${out}/plan-${tag}.png`, fullPage: true });
   // Segundo análisis del mismo lote → evolución
   await page.click('#seguimiento');

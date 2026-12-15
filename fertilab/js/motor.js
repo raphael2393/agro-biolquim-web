@@ -1,6 +1,7 @@
 /* FertiLab — motor de interpretación y recomendación. Sin dependencias del navegador (se prueba con node). */
 import { cultivo as buscarCultivo } from './cultivos.js';
-import { NIVELES, PERFILES, MO, CICE, EQ, nivel, clasePH, claseTextural, grupoTextura, FERT, CALES, FOLIAR, NUTRIENTES, ANTAGONISMOS } from './rangos.js';
+import { NIVELES, PERFILES, MO, CICE, EQ, nivel, clasePH, claseTextural, grupoTextura, FERT, FORMULAS, CALES, FOLIAR, NUTRIENTES, ANTAGONISMOS } from './rangos.js';
+import { complementos } from './agrobiolquim.js';
 
 const num = (v) => { if (v === '' || v == null) return null; const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -288,6 +289,29 @@ export function formular(nec, { c, s, op }) {
   return { productos, real, avisos, fuentes: { fP, fK, fN, fCa, fMg } };
 }
 
+
+/* ---------- Alternativa con fórmulas completas del mercado ---------- */
+export function alternativasFormula(nec, ctx) {
+  const npk = ['N', 'P', 'K'];
+  const total = npk.reduce((t, k) => t + nec[k], 0);
+  if (!total) return [];
+  const alt = [];
+  for (const id of FORMULAS) {
+    const f = FERT[id];
+    if (npk.some((k) => f[k] && !nec[k])) continue; // no meter un nutriente que no hace falta
+    const kg = Math.min(...npk.filter((k) => f[k]).map((k) => (nec[k] * 100) / f[k]));
+    if (!(kg > 20)) continue;
+    const kgR = r5(kg);
+    const resto = { ...nec };
+    for (const k of Object.keys(resto)) resto[k] = Math.max(0, resto[k] - ((f[k] || 0) * kgR) / 100);
+    const comp = formular(resto, ctx);
+    const cubre = npk.reduce((t, k) => t + Math.min(nec[k], ((f[k] || 0) * kgR) / 100), 0) / total;
+    const productos = [{ id, nombre: f.nombre, kg: kgR }, ...comp.productos.filter((p) => p.kg >= 10)];
+    alt.push({ id, nombre: f.nombre, kg: kgR, cubre: Math.round(cubre * 100), productos, totalKg: productos.reduce((t, p) => t + p.kg, 0) });
+  }
+  return alt.sort((a, b) => b.cubre - a.cubre || a.totalKg - b.totalKg).slice(0, 3);
+}
+
 /* ---------- Fraccionamiento ---------- */
 const CLAVE_FR = { N: 'N', P: 'P', K: 'K', Mg: 'O', Ca: 'O', S: 'O' };
 const motorDe = (id) => { const f = FERT[id]; if (id === 'urea' || id === 'nitrato_amonio') return 'N'; if (f.P) return 'P'; if (f.K) return 'K'; if (f.Mg || f.Ca) return 'O'; if (f.S) return 'O'; if (f.N) return 'N'; return 'O'; };
@@ -487,10 +511,13 @@ export function analizar(entrada) {
   const plan = fraccionar(formula, ctx, suelo.textura);
   const integrado = hayFoliar ? integrar(suelo, foliar) : [];
   const foliares = programaFoliar(ctx, suelo, foliar);
+  const alternativas = alternativasFormula(nec.kg, ctx);
   const indice = indiceFertilidad(ctx, suelo);
   const resumen = resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice });
   const cal = calendario(ctx, { enm, plan, foliares, micros });
-  return { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal };
+  const R = { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal, alternativas };
+  R.complementos = complementos(R, ctx);
+  return R;
 }
 
 function resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice }) {

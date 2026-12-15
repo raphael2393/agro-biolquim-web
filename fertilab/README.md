@@ -21,6 +21,8 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 | Diagnóstico integrado | Cruza suelo y hoja: deficiencia confirmada, problema de absorción (con sus causas), reserva baja o exceso. |
 | Foliares de corrección | Producto, dosis por litro y por tanque de 200 L, frecuencia y precauciones. |
 | Plan de manejo nutricional | Índice de fertilidad FertiLab (0–100) con el factor que más limita (ley del mínimo), calendario con fechas desde la siembra (encalado, cada abonada con sus productos, foliares sin mezclar calcio con sulfatos, muestreo foliar, control del pH y nuevo análisis), descarga al calendario del celular (.ics con aviso un día antes) y metas medibles para el próximo análisis. |
+| Fórmulas completas | Alternativa del mismo programa con fórmulas del mercado (10-30-10, 12-24-12, 13-26-6, 8-20-20, triple 15, triple 17, 17-6-18-2, 25-4-24) y sus complementos, con el % de N-P-K que cubre la fórmula. |
+| Complemento Agro Biolquim | Según el diagnóstico (MO baja, P fijado, Al tóxico, problema de absorción, micronutrientes, P-K en llenado, salinidad) recomienda hasta 5 productos Agro Biolquim con su motivo, dosis, enlace a la ficha y pedido por WhatsApp al número del país. Reglas en `js/agrobiolquim.js`. |
 | Evolución del lote | Con «Nuevo análisis de este lote», el informe compara hasta 5 análisis del mismo agricultor y lote (pH, Al, MO, P, K, Ca, Mg, S, Zn, B e índice) y dice si cada uno mejora o empeora frente al óptimo del cultivo. |
 | Informe | Imprimir o guardar en PDF, resumen por WhatsApp, historial, duplicar para otro lote, respaldo. |
 

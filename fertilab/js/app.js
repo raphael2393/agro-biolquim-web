@@ -3,6 +3,7 @@ import { CULTIVOS, GENERICO, cultivo } from './cultivos.js';
 import { analizar } from './motor.js';
 import { FERT, NUTRIENTES } from './rangos.js';
 import { leerTexto, agruparLineas, desdeIA, aEntrada, nombreParam } from './lector.js';
+import { WHATSAPP } from './agrobiolquim.js';
 import { leerConIA, claveIA, guardarClaveIA, modeloIA, guardarModeloIA } from './ia.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -118,7 +119,7 @@ function formulario(id, abrirCarga = false) {
     <section class="tarjeta" data-p="datos">
       <fieldset><legend>Agricultor y lote</legend><div class="rejilla">
         ${campo('agricultor', 'Agricultor', d.agricultor)}${campo('finca', 'Finca', d.finca)}${campo('lote', 'Lote', d.lote)}
-        ${campo('ubicacion', 'Ubicación', d.ubicacion)}${campo('fecha', 'Fecha del análisis', '', `<input id="f-fecha" name="fecha" type="date" value="${esc(d.fecha)}">`)}${campo('laboratorio', 'Laboratorio / n.º de muestra', d.laboratorio)}
+        ${campo('ubicacion', 'Ubicación', d.ubicacion)}${campo('pais', 'País', '', `<select id="f-pais" name="pais"><option>Ecuador</option><option>Colombia</option></select>`)}${campo('fecha', 'Fecha del análisis', '', `<input id="f-fecha" name="fecha" type="date" value="${esc(d.fecha)}">`)}${campo('laboratorio', 'Laboratorio / n.º de muestra', d.laboratorio)}
       </div></fieldset>
       <fieldset><legend>Cultivo y meta</legend><div class="rejilla">
         ${campo('cultivo', 'Cultivo', '', `<select id="f-cultivo" name="cultivo">${opts}</select>`)}
@@ -374,6 +375,12 @@ function informe(id) {
   secc.push(tabla(['Producto', '#kg/ha', '#Sacos 50 kg/ha', `#Sacos para ${nf(area, 2)} ha`, '#Precio saco', '#Costo lote'], todos.map(filaProd), `<tfoot><tr><td>Total</td><td class="num">${nf(todos.reduce((t, p) => t + p.kg, 0))}</td><td class="num">${nf(todos.reduce((t, p) => t + p.kg, 0) / 50, 1)}</td><td class="num">${nf((todos.reduce((t, p) => t + p.kg, 0) * area) / 50, 1)}</td><td></td><td class="num" id="costo-total"></td></tr></tfoot>`));
   secc.push(`<p class="muted">Aporte real del programa (kg/ha): N ${F.real.N} · P₂O₅ ${F.real.P} · K₂O ${F.real.K} · MgO ${F.real.Mg} · CaO ${F.real.Ca} · S ${F.real.S}. Escriba el precio del saco y FertiLab calcula el costo (queda guardado).</p>`);
   if (F.avisos.length) secc.push(`<ul class="avisos">${F.avisos.map((a) => `<li class="info">${esc(a)}</li>`).join('')}</ul>`);
+  if (R.alternativas.length) {
+    secc.push(`<details class="tarjeta"><summary>Alternativa con fórmula completa del mercado (${esc(R.alternativas[0].nombre.replace('Fórmula ', ''))} y otras)</summary>
+      <p class="muted">Misma necesidad de nutrientes, armada con una fórmula completa y sus complementos. «Cubre» es la parte del N-P-K que pone la fórmula. ${cultivo(c.id).cl ? '<b>Cultivo sensible al cloro:</b> pida la fórmula hecha con sulfato de potasio.' : ''}</p>
+      ${tabla(['Opción', 'Productos (kg/ha)', '#Total kg/ha', '#Sacos para el lote', '#Cubre N-P-K'], R.alternativas.map((a) => `<tr><td><b>${esc(a.nombre)}</b></td><td>${a.productos.map((p) => `${esc(p.nombre.split(' (')[0])}: <b>${nf(p.kg)}</b>`).join('<br>')}</td><td class="num">${nf(a.totalKg)}</td><td class="num">${nf((a.totalKg * area) / 50, 1)}</td><td class="num">${a.cubre}%</td></tr>`))}
+      <p class="nota">La fórmula se aplica en la primera fertilización (lleva el fósforo); los complementos siguen el reparto por etapa de arriba.</p></details>`);
+  }
   if (R.micros.length) secc.push(`<p class="nota">Micronutrientes al suelo: ${R.micros.map((m) => `${esc(m.nombre)} ${m.kg} kg/ha (${esc(m.porque.toLowerCase())})`).join('; ')}. ${esc(R.micros[0].cuando)}</p>`);
 
   // Fraccionamiento
@@ -400,6 +407,15 @@ function informe(id) {
     secc.push(tabla(['Nutriente', 'Motivo', 'Producto', 'Dosis', 'Tanque 200 L', 'Frecuencia'], R.foliares.map((f) => `<tr><td><b>${esc(f.nombre)}</b></td><td>${esc(f.por)}</td><td>${esc(f.prod)}${f.nota ? `<span class="det">${esc(f.nota)}</span>` : ''}</td><td>${esc(f.dosis)}</td><td>${esc(f.tanque)}</td><td>${esc(f.apps)}</td></tr>`)));
     secc.push('<p class="nota">Volumen orientativo: 200–400 L/ha según el tamaño del cultivo. Ajustar el pH del caldo a 5,5–6,5, aplicar en horas frescas (antes de las 10 h o después de las 16 h), con adherente, y hacer prueba de compatibilidad en un frasco antes de mezclar en el tanque.</p>');
   } else secc.push('<p class="tarjeta">No se necesitan foliares de corrección con los datos ingresados.</p>');
+
+  // Complemento Agro Biolquim
+  if (R.complementos.length) {
+    const pais = d.pais === 'Colombia' ? 'Colombia' : 'Ecuador';
+    const msg = `Hola Agro Biolquim, según el análisis de FertiLab (${nomCultivo}${d.lote ? `, ${d.lote}` : ''}) necesito: ${R.complementos.map((p) => p.nombre).join(', ')}. ¿Me ayudan con precio y disponibilidad?`;
+    secc.push(`<h2>Complemento Agro Biolquim recomendado</h2><p class="muted">Bioestimulantes y nutrición foliar que refuerzan el programa según lo que mostró este análisis.</p>
+      <div class="comp-grid">${R.complementos.map((p) => `<div class="tarjeta comp"><b>${esc(p.nombre)}</b><span class="muted">${esc(p.tipo)}</span><ul>${p.motivos.map((m) => `<li>${esc(m)}</li>`).join('')}</ul><p><b>Dosis:</b> ${esc(p.dosis)} · ${esc(p.via)}</p><a class="no-imp" href="${p.url}" target="_blank" rel="noopener">Ver ficha técnica →</a></div>`).join('')}</div>
+      <div class="acciones no-imp"><a class="btn lima" href="https://wa.me/${WHATSAPP[pais]}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Pedir estos productos por WhatsApp (${pais})</a></div>`);
+  }
 
   // Plan de manejo nutricional
   const evo = evolucion(reg, R);
@@ -452,6 +468,7 @@ function informe(id) {
   $('#wa').addEventListener('click', () => {
     const t = [`*FertiLab — ${nomCultivo}*`, `${d.agricultor || ''} ${d.lote ? `· ${d.lote}` : ''}`.trim(), '', ...R.resumen.map((p) => `• ${p}`), '', '*Productos por hectárea:*',
       ...todos.map((p) => `• ${p.nombre}: ${p.kg} kg (${nf(p.kg / 50, 1)} sacos)`), ...(R.foliares.length ? ['', '*Foliares:*', ...R.foliares.map((f) => `• ${f.nombre}: ${f.prod}, ${f.dosis}`)] : []),
+      ...(R.complementos.length ? ['', '*Complemento Agro Biolquim:*', ...R.complementos.map((p) => `• ${p.nombre}: ${p.dosis}`)] : []),
       '', '*Calendario:*', ...R.calendario.eventos.map((ev) => `• ${ev.fecha}: ${ev.titulo}`), '', `_${AUTOR}_`].join('\n');
     open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
   });
