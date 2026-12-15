@@ -1,0 +1,2 @@
+jsPDF 2.5.2 y jspdf-autotable 3.8.4 (licencia MIT, ver LICENSE.txt).
+Se usan para generar el PDF del plan de fertilización en el propio celular, sin internet.

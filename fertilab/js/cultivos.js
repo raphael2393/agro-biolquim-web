@@ -21,9 +21,12 @@ const F = {
     { d: 38, e: 'Máximo macollamiento (35–40 días)', N: 25, P: 0, K: 50, O: 0 },
     { d: 50, e: 'Primordio floral (45–55 días)', N: 25, P: 0, K: 0, O: 0 },
   ],
+  // Papa por labores de campo: siembra, retape (30 d), alzada de tierra (60 d) y aporque (120 d)
   papa: [
-    { d: 0, e: 'Siembra (a chorro continuo, tapado)', N: 50, P: 100, K: 50, O: 50 },
-    { d: 50, e: 'Medio aporque / aporque (45–60 días)', N: 50, P: 0, K: 50, O: 50 },
+    { d: 0, e: 'Siembra (al fondo del surco, tapado; sin contacto directo con la semilla)', N: 30, P: 70, K: 30, O: 40 },
+    { d: 30, e: 'Retape (30 días)', N: 30, P: 30, K: 25, O: 30 },
+    { d: 60, e: 'Alzada de tierra (60 días, inicio de tuberización)', N: 30, P: 0, K: 30, O: 30 },
+    { d: 120, e: 'Aporque (120 días, llenado de tubérculos)', N: 10, P: 0, K: 15, O: 0 },
   ],
   hortaliza: [
     { d: 0, e: 'Trasplante o siembra', N: 30, P: 100, K: 30, O: 40 },
@@ -101,7 +104,7 @@ export const CULTIVOS = [
     base: { N: 150, P: 60, K: 150, Mg: 40, Ca: 0, S: 30 }, ph: [5.5, 7.5], alMax: 30, ce: [1.7, 5.9], cl: false, fr: F.cana,
     foliar: fol([1.9, 2.5], [0.18, 0.3], [1.1, 1.8], [0.2, 0.5], [0.15, 0.35], [0.13, 0.3], [40, 250], [20, 200], [15, 50], [5, 15], [5, 20]),
     hoja: 'Lámina central de la hoja +3 (tercera con lígula visible), sin nervadura, a los 4–6 meses.', notas: 'En socas fraccionar el N antes del cierre del cultivo.' },
-  { id: 'papa', ciclo: 150, nombre: 'Papa', grupo: 'Hortalizas y tubérculos', ref: 30, unidad: 't/ha', min: 10, max: 60, perenne: false, dens: null,
+  { id: 'papa', ciclo: 180, nombre: 'Papa', grupo: 'Hortalizas y tubérculos', ref: 30, unidad: 't/ha', min: 10, max: 60, perenne: false, dens: null,
     base: { N: 180, P: 200, K: 180, Mg: 50, Ca: 0, S: 30 }, ph: [5.0, 6.5], alMax: 20, ce: [1.7, 12], cl: true, fr: F.papa,
     foliar: fol([3.5, 5.0], [0.25, 0.5], [4.0, 6.5], [1.0, 2.5], [0.25, 0.5], [0.25, 0.5], [50, 150], [30, 250], [20, 60], [5, 20], [25, 50]),
     hoja: 'Cuarta hoja completa desde el ápice, al inicio de la tuberización o floración; 30 a 40 plantas por lote.', notas: 'En suelos de ceniza volcánica (andisoles) el P se fija: aplicar localizado al fondo del surco. El exceso de cloro baja la materia seca del tubérculo.' },
