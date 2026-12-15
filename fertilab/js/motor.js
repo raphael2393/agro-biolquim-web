@@ -492,7 +492,7 @@ export function calendario(ctx, { enm, plan, foliares, micros, san = null }) {
     e(di, 'suelo', `Fertilización ${i + 1}: ${a.etapa}`, det);
   });
   if (san) for (const et of san.etapas) {
-    const det = [...et.abq.map((x) => `Agro Biolquim · ${x.nombre}: ${x.uso}`), ...et.quimicos.filter((x) => x.mejor).map((x) => `${x.m}: ${x.uso}`)];
+    const det = et.opciones.filter((x) => x.mejor || x.origen === 'abq').map((x) => `${x.origen === 'abq' ? `Agro Biolquim · ${x.nombre}` : x.m}: ${x.uso}${x.mejor ? ' (la mejor)' : ''}`);
     e(et.d ?? ciclo, 'sanidad', `Sanidad: ${et.labor}`, det);
   }
   if (c.fr === undefined || c.id === 'pasto') e(40, 'suelo', 'Repetir la misma dosis después de cada pastoreo', ['Ajustar a la frecuencia real de pastoreo (30–45 días).']);
@@ -532,7 +532,7 @@ export function analizar(entrada) {
   const alternativas = alternativasFormula(nec.kg, ctx);
   const indice = indiceFertilidad(ctx, suelo);
   const resumen = resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice });
-  const san = sanidad(ctx, ctx.d.pais);
+  const san = sanidad(ctx, ctx.d.pais, { suelo, enm, foliar });
   const cal = calendario(ctx, { enm, plan, foliares, micros, san });
   const R = { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal, alternativas };
   R.complementos = complementos(R, ctx);

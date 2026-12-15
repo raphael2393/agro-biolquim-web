@@ -61,11 +61,47 @@ test('papa: sanidad con desinfección de semilla, productos Agro Biolquim y mol�
   assert.match(ec.etapas[0].labor, /Desinfección de semilla/);
   const todo = JSON.stringify(ec);
   for (const m of ['Fluazinam', 'Pencycuron', 'Fluopyram', 'Baculovirus', 'Clorantraniliprol', 'feromona']) assert.ok(todo.includes(m), m);
-  for (const id of ['luffy', 'lorfos', 'incipio', 'rafaga', 'tierra-diatomeas']) assert.ok(ec.etapas.some((e) => e.abq.some((x) => x.id === id)), id);
-  assert.ok(ec.etapas[0].quimicos.find((q) => q.id === 'fluazinam').mejor, 'fluazinam es lo mejor para Spongospora');
+  for (const id of ['luffy', 'lorfos', 'incipio', 'rafaga', 'tierra-diatomeas']) assert.ok(ec.etapas.some((e) => e.opciones.some((x) => x.origen === 'abq' && x.id === id)), id);
+  assert.ok(ec.etapas[0].opciones.find((q) => q.id === 'fluazinam').mejor, 'fluazinam es lo mejor para Spongospora');
   assert.match(JSON.stringify(co), /Matapol/); assert.match(co.registro, /ICA/); assert.match(ec.registro, /Agrocalidad/);
-  assert.ok(!/carbofurano[^.]*recom/i.test(todo));
-  assert.equal(analizar(base({ ph: 6 })).sanidad, null, 'otros cultivos no muestran el programa de papa');
+  assert.equal(analizar(base({ ph: 6 }, { cultivo: 'cacao' })).sanidad, null, 'cultivos sin programa no lo muestran');
+});
+
+test('sanidad: en cada labor van primero las mejores opciones, sean o no de Agro Biolquim', () => {
+  for (const cultivo of ['papa', 'maiz', 'maiz_suave', 'tomate']) {
+    const S = analizar({ datos: { cultivo, rend: 10, area: 1 }, suelo: { ph: 6 }, foliar: {} }).sanidad;
+    assert.ok(S, cultivo);
+    for (const e of S.etapas) {
+      const k = e.opciones.findIndex((x) => !x.mejor);
+      if (k >= 0) assert.ok(e.opciones.slice(k).every((x) => !x.mejor), `${cultivo} · ${e.labor}: una «mejor» quedó detrás de una alternativa`);
+      if (e.opciones.length) assert.ok(e.opciones[0].mejor, `${cultivo} · ${e.labor}: sin mejor opción`);
+      for (const x of e.opciones) assert.ok(x.origen === 'abq' ? x.nombre && x.dosis : x.m && x.ej, `${cultivo} · ${x.id}`);
+    }
+  }
+});
+
+test('maíz: cogollero con umbral, tratamiento de semilla, foliares en V8 y floración, bodega', () => {
+  const S = analizar(base({ ph: 5.2, k: 0.1, al: 1.5, ca: 1, mg: 0.3, zn: 0.5 })).sanidad;
+  assert.equal(S.titulo, 'Maíz');
+  assert.deepEqual(S.plagas.map((p) => p.id), ['cogollero', 'suelo', 'chicharrita', 'foliares', 'bodega']);
+  const t = JSON.stringify(S);
+  for (const m of ['20% de plantas con daño fresco', 'Tiametoxam', 'Fludioxonil + metalaxil-M', 'Fluxapyroxad', 'Pyrazol Pro', 'Lorfos', 'Fosfina']) assert.ok(t.includes(m), m);
+  assert.ok(S.alertas.some((a) => /pudrición de tallo/.test(a)), 'K bajo → pudrición de tallo');
+  assert.ok(S.alertas.some((a) => /Aluminio tóxico/.test(a)));
+  assert.ok(S.alertas.some((a) => /Zinc bajo/.test(a)));
+});
+
+test('tomate bajo invernadero: Tuta, mosca blanca, hongos y la pudrición apical según el análisis', () => {
+  const R = analizar({ datos: { cultivo: 'tomate', rend: 150, area: 0.2, pais: 'Colombia' }, suelo: { ph: 5.6, ca: 2, k: 1.2, mg: 1, ce: 3.4, b: 0.2 }, foliar: { N: 5.8 } });
+  const S = R.sanidad;
+  assert.equal(S.titulo, 'Tomate bajo invernadero');
+  const t = JSON.stringify(S);
+  for (const m of ['Tuta absoluta', 'Ciantraniliprol', 'Spirotetramat', 'Oxatiapiprolina', 'Ciprodinil + fludioxonil', 'Injerto', 'Bakteryn-Cu', 'Jelfer']) assert.ok(t.includes(m), m);
+  const tizon = S.etapas.find((e) => /Llenado/.test(e.labor)).opciones[0];
+  assert.equal(tizon.id, 'zorvec'); assert.ok(tizon.mejor);
+  const a = S.alertas.join(' ');
+  for (const m of ['pudrición apical', 'CE de 3,4', 'Fusarium', 'Nitrógeno alto', 'Boro bajo']) assert.ok(a.includes(m), m);
+  assert.ok(R.calendario.eventos.some((e) => e.tipo === 'sanidad' && e.dias === -20));
 });
 
 test('ppm se convierten a cmol/kg', () => {

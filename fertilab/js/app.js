@@ -419,18 +419,20 @@ function informe(id) {
       ${Mk.grupos.length ? tabla(['Necesidad', 'Puesto', 'Molécula', 'Por qué', 'Ejemplo comercial'], Mk.grupos.flatMap((g) => g.opciones.map((o, i) => `<tr>${i === 0 ? `<td rowspan="${g.opciones.length}"><b>${esc(g.titulo)}</b><span class="det">${esc(g.motivo)}</span></td>` : ''}<td class="num">${o.puesto === 1 ? '🥇' : o.puesto === 2 ? '🥈' : '🥉'}</td><td><b>${esc(o.molecula)}</b></td><td>${esc(o.ventaja)}${o.cuidado ? `<span class="det">Cuidado: ${esc(o.cuidado)}</span>` : ''}</td><td>${esc(o.ejemplo || 'Genérico (varias marcas)')}</td></tr>`))) : '<p class="tarjeta">No hay necesidades que corregir con productos.</p>'}`);
   }
 
-  // Sanidad por labor (papa): desinfección de semilla y control de plagas y enfermedades
+  // Sanidad por labor (papa, maíz, tomate bajo invernadero): opciones ordenadas por eficacia
   if (R.sanidad) {
     const S = R.sanidad;
     const fl = (dd) => new Date(`${sumarDias(R.calendario.inicio, dd)}T12:00:00`).toLocaleDateString('es-EC', { day: 'numeric', month: 'short' });
-    secc.push(`<h2 id="sanidad">Sanidad y desinfección de semilla</h2>
-      <p class="muted">${S.bandera} Programa por labor con productos <b>Agro Biolquim</b> y las <b>mejores moléculas del mercado de ${esc(S.pais)}</b> (cambie el país con los botones de «Mejores moléculas del mercado»).</p>
+    const fila = (x) => x.origen === 'abq'
+      ? `<tr class="fila-abq"><td>${x.mejor ? '<span class="etq n2">la mejor</span>' : ''}<b>Agro Biolquim</b></td><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombre)}</b></a><span class="det">${esc(x.ia)}</span></td><td>${esc(x.uso)}</td><td>${esc(x.dosis)}</td></tr>`
+      : `<tr><td>${x.mejor ? '<span class="etq n2">la mejor</span>' : ''}${S.bandera} Mercado</td><td><b>${esc(x.m)}</b></td><td>${esc(x.uso)}</td><td>${esc(x.ej)}${x.sinDosis ? '' : '<span class="det">Dosis de la etiqueta</span>'}</td></tr>`;
+    secc.push(`<h2 id="sanidad">Sanidad y desinfección de semilla · ${esc(S.titulo)}</h2>
+      <p class="muted">${S.bandera} Programa por labor. En cada labor las opciones van <b>de la más eficaz a la alternativa</b>: primero «la mejor», sea de <b>Agro Biolquim</b> o del <b>mercado de ${esc(S.pais)}</b> (cambie el país con los botones de «Mejores moléculas del mercado»).</p>
+      ${S.alertas.length ? `<div class="tarjeta alerta-san"><b>🔎 Lo que dice su análisis sobre la sanidad</b><ul>${S.alertas.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
       ${tabla(['Plaga o enfermedad', 'Lo mejor para controlarla', 'Claves de manejo'], S.plagas.map((p) => `<tr><td><b>${esc(p.nombre)}</b><span class="det"><i>${esc(p.cientifico)}</i></span></td><td><b>${esc(p.mejor)}</b></td><td><ul class="det-lista">${p.claves.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></td></tr>`))}
       ${S.etapas.map((et) => `<div class="tarjeta aplic san"><b>🛡️ ${esc(et.labor)}</b> <span class="muted">${et.d != null ? `· día ${et.d} · ${fl(et.d)}` : ''}</span><p class="muted">${esc(et.objetivo)}</p>
         <ul>${et.practicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-        ${tabla(['Origen', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], [
-          ...et.abq.map((x) => `<tr class="fila-abq"><td><b>Agro Biolquim</b></td><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombre)}</b></a><span class="det">${esc(x.ia)}</span></td><td>${esc(x.uso)}</td><td>${esc(x.dosis)}</td></tr>`),
-          ...et.quimicos.map((x) => `<tr><td>${S.bandera} Mercado${x.mejor ? ' <span class="etq n2">la mejor</span>' : ''}</td><td><b>${esc(x.m)}</b></td><td>${esc(x.uso)}</td><td>${esc(x.ej)}${x.id === 'feromona' ? '' : '<span class="det">Dosis de la etiqueta</span>'}</td></tr>`)])}</div>`).join('')}
+        ${et.opciones.length ? tabla(['Opción', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], et.opciones.map(fila)) : ''}</div>`).join('')}
       <p class="nota">${esc(S.nota)}</p>`);
   }
 
