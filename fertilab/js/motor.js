@@ -2,6 +2,7 @@
 import { cultivo as buscarCultivo } from './cultivos.js';
 import { NIVELES, PERFILES, MO, CICE, EQ, nivel, clasePH, claseTextural, grupoTextura, FERT, FORMULAS, CALES, FOLIAR, NUTRIENTES, ANTAGONISMOS } from './rangos.js';
 import { complementos } from './agrobiolquim.js';
+import { moleculas } from './mercado.js';
 
 const num = (v) => { if (v === '' || v == null) return null; const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -296,8 +297,10 @@ export function alternativasFormula(nec, ctx) {
   const total = npk.reduce((t, k) => t + nec[k], 0);
   if (!total) return [];
   const alt = [];
+  const pais = ctx.d?.pais === 'Colombia' ? 'Colombia' : 'Ecuador';
   for (const id of FORMULAS) {
     const f = FERT[id];
+    if (f.paises && !f.paises.includes(pais)) continue;
     if (npk.some((k) => f[k] && !nec[k])) continue; // no meter un nutriente que no hace falta
     const kg = Math.min(...npk.filter((k) => f[k]).map((k) => (nec[k] * 100) / f[k]));
     if (!(kg > 20)) continue;
@@ -517,6 +520,7 @@ export function analizar(entrada) {
   const cal = calendario(ctx, { enm, plan, foliares, micros });
   const R = { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal, alternativas };
   R.complementos = complementos(R, ctx);
+  R.mercado = moleculas(R, ctx, ctx.d.pais);
   return R;
 }
 

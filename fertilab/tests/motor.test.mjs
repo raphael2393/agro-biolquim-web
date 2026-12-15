@@ -91,7 +91,7 @@ test('salinidad: pérdida estimada y alerta', () => {
 
 test('alternativa con fórmula completa: nunca pasa la necesidad y la completa', () => {
   const nec = { N: 275, P: 85, K: 315, Mg: 75, Ca: 0, S: 35 };
-  const alt = alternativasFormula(nec, { c: { cl: false, ce: null }, s: { ph: 5.5 }, op: {} });
+  const alt = alternativasFormula(nec, { c: { cl: false, ce: null }, s: { ph: 5.5 }, op: {}, d: { pais: 'Colombia' } });
   assert.ok(alt.length >= 2);
   for (const a of alt) {
     const real = { N: 0, P: 0, K: 0 };

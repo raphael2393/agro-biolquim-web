@@ -55,8 +55,14 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   await page.click('#usar-interpretar');
   await page.getByRole('heading', { name: 'Informe de interpretación' }).waitFor();
   const inf = await page.textContent('main');
-  for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis', 'Complemento Agro Biolquim', 'Alternativa con fórmula completa']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
+  for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis', 'Complemento Agro Biolquim', 'Alternativa con fórmula completa', 'Mejores moléculas del mercado', 'Químicos ecuatorianos']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
   if (out) await page.screenshot({ path: `${out}/plan-${tag}.png`, fullPage: true });
+  // Selector de mercado: químicos ecuatorianos / colombianos
+  await page.getByRole('heading', { name: 'Mejores moléculas del mercado' }).waitFor();
+  await page.click('[data-pais="Colombia"]');
+  await page.getByText('Químicos colombianos:').waitFor();
+  if (!(await page.textContent('main')).includes('ICA')) throw new Error('No cambió al mercado colombiano');
+  if (out) await page.locator('h2#mercado + .acciones + p + .tabla-cont').screenshot({ path: `${out}/mercado-${tag}.png` });
   // Segundo análisis del mismo lote → evolución
   await page.click('#seguimiento');
   await page.setInputFiles('#archivo', { name: 'reporte.pdf', mimeType: 'application/pdf', buffer: PDF });

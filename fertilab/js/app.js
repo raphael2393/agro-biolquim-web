@@ -408,6 +408,15 @@ function informe(id) {
     secc.push('<p class="nota">Volumen orientativo: 200–400 L/ha según el tamaño del cultivo. Ajustar el pH del caldo a 5,5–6,5, aplicar en horas frescas (antes de las 10 h o después de las 16 h), con adherente, y hacer prueba de compatibilidad en un frasco antes de mezclar en el tanque.</p>');
   } else secc.push('<p class="tarjeta">No se necesitan foliares de corrección con los datos ingresados.</p>');
 
+  // Mejores moléculas del mercado (Ecuador / Colombia)
+  {
+    const Mk = R.mercado;
+    secc.push(`<h2 id="mercado">Mejores moléculas del mercado</h2>
+      <div class="acciones no-imp" role="group" aria-label="Mercado">${['Ecuador', 'Colombia'].map((p) => `<button class="btn${Mk.pais === p ? ' primario' : ''}" data-pais="${p}" aria-pressed="${Mk.pais === p}">${p === 'Ecuador' ? '🇪🇨 Químicos ecuatorianos' : '🇨🇴 Químicos colombianos'}</button>`).join('')}</div>
+      <p class="muted">${Mk.bandera} <b>${esc(Mk.titulo)}</b>: para cada necesidad de este análisis, las moléculas ordenadas de la más eficiente a la más económica. Se consiguen en ${esc(Mk.donde)}. Los nombres comerciales son ejemplos: confirme el registro vigente en ${esc(Mk.registro)} y la dosis de la etiqueta.</p>
+      ${Mk.grupos.length ? tabla(['Necesidad', 'Puesto', 'Molécula', 'Por qué', 'Ejemplo comercial'], Mk.grupos.flatMap((g) => g.opciones.map((o, i) => `<tr>${i === 0 ? `<td rowspan="${g.opciones.length}"><b>${esc(g.titulo)}</b><span class="det">${esc(g.motivo)}</span></td>` : ''}<td class="num">${o.puesto === 1 ? '🥇' : o.puesto === 2 ? '🥈' : '🥉'}</td><td><b>${esc(o.molecula)}</b></td><td>${esc(o.ventaja)}${o.cuidado ? `<span class="det">Cuidado: ${esc(o.cuidado)}</span>` : ''}</td><td>${esc(o.ejemplo || 'Genérico (varias marcas)')}</td></tr>`))) : '<p class="tarjeta">No hay necesidades que corregir con productos.</p>'}`);
+  }
+
   // Complemento Agro Biolquim
   if (R.complementos.length) {
     const pais = d.pais === 'Colombia' ? 'Colombia' : 'Ecuador';
@@ -453,6 +462,10 @@ function informe(id) {
   $$('[data-precio]').forEach((i) => i.addEventListener('input', () => { precios[i.dataset.precio] = i.value; guardar(K_PRE, precios); recalcular(); }));
   recalcular();
   $('#imprimir').addEventListener('click', () => print());
+  $$('[data-pais]').forEach((b) => b.addEventListener('click', () => {
+    const lista = analisis(); const a = lista.find((x) => x.id === id); a.entrada.datos.pais = b.dataset.pais; guardar(K_AN, lista);
+    informe(id); $('#mercado').scrollIntoView();
+  }));
   $('#ir-plan')?.addEventListener('click', (ev) => { ev.preventDefault(); $('#plan').scrollIntoView({ behavior: 'smooth' }); });
   $('#ics').addEventListener('click', () => {
     const f = (iso) => iso.replaceAll('-', '');
