@@ -57,6 +57,16 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   const inf = await page.textContent('main');
   for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
   if (out) await page.screenshot({ path: `${out}/plan-${tag}.png`, fullPage: true });
+  // Segundo análisis del mismo lote → evolución
+  await page.click('#seguimiento');
+  await page.setInputFiles('#archivo', { name: 'reporte.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.getByText('Revise lo que se leyó').waitFor({ timeout: 20000 });
+  await page.fill('#revision tbody tr:nth-child(1) input[data-val]', '5,9');
+  await page.click('#usar-interpretar');
+  await page.getByRole('heading', { name: /Evolución del lote/ }).waitFor();
+  const filaPH = await page.locator('h2:has-text("Evolución del lote") + p + .tabla-cont tbody tr').first().textContent();
+  if (!/5,9\s*mejora/.test(filaPH.replace(/[↑↓→●]/g, '').replace(/\s+/g, ' '))) throw new Error(`La evolución no marca la mejora del pH: ${filaPH}`);
+  if (out) await page.locator('h2:has-text("Evolución del lote") + p + .tabla-cont').screenshot({ path: `${out}/evolucion-${tag}.png` });
   // Foto leída con IA (respuesta simulada)
   await page.goto(`${BASE}#/ajustes`);
   await page.fill('#clave', 'clave-de-prueba'); await page.click('#guardar-ia');

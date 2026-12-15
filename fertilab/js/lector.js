@@ -115,8 +115,19 @@ function unidadDe(seg) {
 }
 
 /* Lee las líneas de texto de un reporte. */
-export function leerTexto(lineas) {
+const RE_MUESTRA = /^(?:m|muestra|mx|lote|l|n°|no\.?|#)\s*[-#.]?\s*\d{1,4}[a-z]?$/i;
+function muestrasDe(lineas) {
+  for (const l of lineas) {
+    const tk = l.trim().split(/\s{2,}|\t/).map((x) => x.trim()).filter(Boolean);
+    const m = tk.filter((x) => RE_MUESTRA.test(x));
+    if (m.length >= 2) return m;
+  }
+  return [];
+}
+export function leerTexto(lineas, { columna = 0 } = {}) {
   const texto = lineas.join('\n');
+  const muestras = muestrasDe(lineas);
+  const col = Math.min(columna, Math.max(0, muestras.length - 1));
   const tp = plano(texto).toLowerCase();
   const tipo = /an[a]lisis\s+(foliar|de\s+tejido|vegetal|de\s+hoja)|tejido\s+vegetal|muestra\s+foliar|\bforaje|\bfoliar\b/.test(tp) && !/analisis\s+de\s+suelo/.test(tp) ? 'foliar' : 'suelo';
   const valores = []; const avisos = [];
@@ -149,19 +160,31 @@ export function leerTexto(lineas) {
       }
       continue;
     }
+    if (!nums.length && ets.length === 1 && i + 1 < lineas.length) {
+      // Formato vertical: el nombre en una línea y el resultado en la siguiente
+      const sig = limpiar(lineas[i + 1]);
+      const ns = [...sig.matchAll(RE_NUM)];
+      if (ns.length && !etiquetas(sig).length) {
+        poner(ets[0].clave, Number(ns[0][2].replace(',', '.')), unidadDe(sig) || unidadDe(lim), `${original} → ${lineas[i + 1]}`);
+        i++;
+      }
+      continue;
+    }
     ets.forEach((e, k) => {
       const hasta = ets[k + 1]?.ini ?? lim.length;
       const dentro = nums.filter((n) => n.pos >= e.fin && n.pos < hasta);
       if (!dentro.length) return;
-      if (dentro.length > 2 && ets.length === 1) multiples++;
+      if (dentro.length > 2 && ets.length === 1 && !muestras.length) multiples++;
+      const n = muestras.length > 1 && ets.length === 1 && dentro.length >= muestras.length ? dentro[dentro.length - muestras.length + col] : dentro[0];
       const seg = lim.slice(e.ini, hasta);
       const uni = unidadDe(seg.slice(0, Math.max(0, dentro[0].pos - e.ini) + dentro[0].txt.length + 12));
-      poner(e.clave, Number(dentro[0].txt.replace(',', '.')), uni, original, dentro[0].menor ? { nota: 'Valor «menor que»: está bajo el límite de detección' } : {});
+      poner(e.clave, Number(n.txt.replace(',', '.')), uni, original, n.menor ? { nota: 'Valor «menor que»: está bajo el límite de detección' } : {});
       if (e.clave === 'p' && /p2o5/i.test(seg)) valores.find((v) => v.clave === 'p').p2o5 = true;
     });
   }
+  if (muestras.length > 1) avisos.push(`El reporte trae ${muestras.length} muestras (${muestras.join(', ')}): se leyó «${muestras[col]}». Puede elegir otra arriba de la tabla.`);
   if (multiples >= 3) avisos.push('Algunas filas traen varios números (otras muestras o rangos de referencia): se tomó el primer valor de cada fila. Revíselo.');
-  return { tipo, datos: datosDe(lineas), valores: valores.map((v) => ({ ...v, grupo: tipo === 'foliar' && FOLIARES.includes(v.clave) ? 'foliar' : 'suelo' })), avisos };
+  return { tipo, muestras, columna: col, datos: datosDe(lineas), valores: valores.map((v) => ({ ...v, grupo: tipo === 'foliar' && FOLIARES.includes(v.clave) ? 'foliar' : 'suelo' })), avisos };
 }
 
 /* Datos del encabezado: agricultor, finca, lote, fecha, laboratorio, cultivo y método. */

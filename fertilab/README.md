@@ -11,7 +11,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 
 | Paso | Detalle |
 |---|---|
-| Carga del reporte | Suba el **PDF del laboratorio**: se lee en el equipo, sin internet (pdf.js), reconociendo filas o tablas, unidades (ppm, meq/100 g, %, g/kg, µS/cm, P₂O₅, carbono orgánico), método, agricultor, finca, lote, fecha y cultivo. Para **fotos o PDF escaneados** se usa IA (Gemini, la misma clave de AgroControl, en *Ajustes*). Siempre se muestra una tabla para revisar y corregir antes de interpretar. |
+| Carga del reporte | Suba el **PDF del laboratorio**: se lee en el equipo, sin internet (pdf.js), reconociendo filas o tablas, unidades (ppm, meq/100 g, %, g/kg, µS/cm, P₂O₅, carbono orgánico), método, agricultor, finca, lote, fecha y cultivo. Para **fotos o PDF escaneados** se usa IA (Gemini, la misma clave de AgroControl, en *Ajustes*). Entiende reportes en filas, en tablas, en formato vertical y con **varias muestras en columnas** (se elige la muestra). Siempre se muestra una tabla para revisar y corregir antes de interpretar. |
 | Control de calidad | Detecta bases en ppm leídas como cmol/kg, foliar en g/kg en vez de %, micronutrientes en %, texturas que no suman 100, CICE menor que las bases, Al con pH alto, y avisa lo que falta pedir (Al, CE, bases). |
 | Suelo | Niveles (muy bajo a muy alto) según el método del laboratorio: Olsen modificado (Ecuador) o Bray II / Mehlich 3 + DTPA (Colombia). pH frente al óptimo del cultivo, saturación de Al frente a su tolerancia, saturación de bases, PSI, CE con pérdida de rendimiento (Maas y Hoffman), clase textural USDA y relaciones Ca/Mg, Mg/K y (Ca+Mg)/K. |
 | Enmiendas | Cal por el método de Cochrane (con PRNT del material, profundidad y densidad aparente; dolomita si falta Mg), yeso para suelos sódicos o con Ca bajo, azufre en suelos alcalinos. |
@@ -21,6 +21,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 | Diagnóstico integrado | Cruza suelo y hoja: deficiencia confirmada, problema de absorción (con sus causas), reserva baja o exceso. |
 | Foliares de corrección | Producto, dosis por litro y por tanque de 200 L, frecuencia y precauciones. |
 | Plan de manejo nutricional | Índice de fertilidad FertiLab (0–100) con el factor que más limita (ley del mínimo), calendario con fechas desde la siembra (encalado, cada abonada con sus productos, foliares sin mezclar calcio con sulfatos, muestreo foliar, control del pH y nuevo análisis), descarga al calendario del celular (.ics con aviso un día antes) y metas medibles para el próximo análisis. |
+| Evolución del lote | Con «Nuevo análisis de este lote», el informe compara hasta 5 análisis del mismo agricultor y lote (pH, Al, MO, P, K, Ca, Mg, S, Zn, B e índice) y dice si cada uno mejora o empeora frente al óptimo del cultivo. |
 | Informe | Imprimir o guardar en PDF, resumen por WhatsApp, historial, duplicar para otro lote, respaldo. |
 
 28 cultivos con datos propios y una opción «Otro cultivo». Los datos están en `js/cultivos.js`; los rangos y fertilizantes en `js/rangos.js`; el cálculo en `js/motor.js`; la lectura de reportes en `js/lector.js` y `js/ia.js`. pdf.js (Mozilla, Apache-2.0) está en `vendor/pdfjs/`.

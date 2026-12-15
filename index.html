@@ -118,6 +118,10 @@ ul{margin:0;padding:0;list-style:none}
 .btn-wa{--bg:var(--wa);--fg:#06301A}
 .btn-wa:hover{--bg:#2fe073}
 .btn-lime{--bg:var(--lime-300);--fg:var(--forest-900)}
+.fertilab-banner{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin:0 0 1.5rem;padding:1rem 1.2rem;border-radius:18px;background:var(--forest-900,#0B2A1C);color:#fff;text-decoration:none;border:1px solid rgba(198,227,107,.35)}
+.fertilab-banner img{border-radius:14px;flex:none}
+.fertilab-banner>span:nth-child(2){flex:1 1 280px;display:flex;flex-direction:column;gap:.25rem}
+.fertilab-banner small{opacity:.85;font-size:.92rem;line-height:1.4}
 .btn-ghost{--bg:transparent;--fg:currentColor;box-shadow:inset 0 0 0 1.5px currentColor}
 .btn-ghost:hover{box-shadow:inset 0 0 0 1.5px currentColor,0 10px 24px -12px rgba(0,0,0,.3)}
 .btn-sm{min-height:40px;padding:8px 16px;font-size:.9rem}
@@ -991,6 +995,11 @@ body.lock{overflow:hidden}
       <h2>Mezcla segura y <em>rotación inteligente.</em></h2>
       <p>Dos herramientas para planificar tu próxima aplicación: revisa si los productos que vas a mezclar son compatibles, y recibe una propuesta de rotación según tus dos últimas aplicaciones.</p>
     </div>
+    <a class="fertilab-banner reveal" href="fertilab/">
+      <img src="fertilab/img/icon-192.png" alt="" width="64" height="64" loading="lazy">
+      <span><b>FertiLab · Intérprete de análisis de suelo y foliar</b><small>Sube el PDF de tu laboratorio y recibe en segundos la cal, el programa de fertilización en sacos y el plan de manejo nutricional con fechas. Creada por Ing. Agr. Rafael Patiño.</small></span>
+      <span class="btn btn-lime btn-sm">Abrir FertiLab →</span>
+    </a>
     <div class="tabs reveal" role="tablist" aria-label="Herramientas">
       <button class="tab" role="tab" id="tabMix" aria-selected="true" aria-controls="paneMix" type="button"><svg><use href="#i-flask"/></svg>Compatibilidad de mezcla</button>
       <button class="tab" role="tab" id="tabRot" aria-selected="false" aria-controls="paneRot" type="button" tabindex="-1"><svg><use href="#i-shield"/></svg>Rotación de ingredientes activos</button>
@@ -1294,6 +1303,7 @@ body.lock{overflow:hidden}
           <li><a href="#programa">Programa por etapa</a></li>
           <li><a href="#calculadora">Calculadora de dosis</a></li>
           <li><a href="#herramientas">Asistente técnico</a></li>
+          <li><a href="fertilab/">FertiLab: análisis de suelo y foliar</a></li>
           <li><a href="#asesor">Asesor técnico</a></li>
           <li><a href="assets/catalogo-agro-biolquim.pdf" download>Catálogo en PDF</a></li>
           <li><a href="#cobertura">Cobertura</a></li>

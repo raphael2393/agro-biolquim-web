@@ -262,20 +262,21 @@ function prepararCarga(leerForm) {
     try {
       const lineas = await textoDePDF(await archivo.arrayBuffer());
       const r = leerTexto(lineas);
-      if (r.valores.length >= 4) { mostrarRevision(r, 'lector de FertiLab (sin internet)', leerForm); estado(`✅ Se encontraron ${r.valores.length} valores. Si falta alguno o la tabla del laboratorio es compleja, pruebe «Leer con IA».`); }
+      if (r.valores.length >= 4) { mostrarRevision(r, 'lector de FertiLab (sin internet)', leerForm, (col) => leerTexto(lineas, { columna: col })); estado(`✅ Se encontraron ${r.valores.length} valores. Si falta alguno o la tabla del laboratorio es compleja, pruebe «Leer con IA».`); }
       else if (claveIA()) { estado(`El PDF ${lineas.length ? 'tiene poco texto legible' : 'es una imagen escaneada'}: se lee con IA…`); await conIA(); }
       else estado(`El PDF ${lineas.length ? 'tiene poco texto legible' : 'es una imagen escaneada (no tiene texto)'}. Para leerlo use «Leer con IA» (configure la clave en <a href="#/ajustes">Ajustes de IA</a>) o escriba los valores abajo.`);
     } catch (e) { estado(`⛔ No se pudo abrir el PDF (${esc(e.message)}). ¿Está protegido con contraseña? Pruebe con una foto.`); }
   });
 }
 
-function mostrarRevision(r, fuente, leerForm) {
+function mostrarRevision(r, fuente, leerForm, releer) {
   const grupos = r.valores;
   const d = r.datos;
   const filasDatos = [['agricultor', 'Agricultor'], ['finca', 'Finca'], ['lote', 'Lote'], ['fecha', 'Fecha'], ['laboratorio', 'Laboratorio'], ['cultivoTexto', 'Cultivo en el reporte']].filter(([k]) => d[k]);
   $('#revision').innerHTML = `
     <h3>Revise lo que se leyó · ${esc(fuente)}</h3>
     <p class="muted">Tipo de análisis: <b>${r.tipo === 'foliar' ? 'foliar' : 'de suelo'}</b>${d.metodo ? ` · método: <b>${d.metodo === 'olsen' ? 'Olsen modificado' : 'Bray / Mehlich / DTPA'}</b>` : ''}${d.cultivo ? ` · cultivo reconocido: <b>${esc(cultivo(d.cultivo).nombre)}</b>` : ''}. Corrija cualquier número y desmarque lo que no corresponda.</p>
+    ${r.muestras?.length > 1 && releer ? `<div class="campo" style="max-width:320px;margin-bottom:.6rem"><label for="muestra">Muestra a interpretar</label><select id="muestra">${r.muestras.map((m, i) => `<option value="${i}"${i === r.columna ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>` : ''}
     ${filasDatos.length ? `<p class="chips">${filasDatos.map(([k, n]) => `<span class="chip">${n}: <b>${esc(d[k])}</b></span>`).join('')}</p>` : ''}
     ${r.avisos.length ? `<ul class="avisos">${r.avisos.map((a) => `<li class="aviso">${esc(a)}</li>`).join('')}</ul>` : ''}
     ${tabla(['Usar', 'Parámetro', 'Valor', 'Unidad leída', 'Es de', 'Texto del reporte'], grupos.map((v, i) => `<tr><td><input type="checkbox" data-usar="${i}" checked aria-label="Usar ${esc(nombreParam(v.clave))}" style="min-height:auto;width:auto"></td><td><b>${esc(nombreParam(v.clave))}</b>${v.nota ? `<span class="det">${esc(v.nota)}</span>` : ''}</td><td><input data-val="${i}" value="${String(v.valor).replace('.', ',')}" inputmode="decimal" style="width:90px;min-height:36px"></td><td>${esc({ cmol: 'cmol/kg (meq)', ppm: 'ppm (mg/kg)', pct: '%', gkg: 'g/kg', dSm: 'dS/m', uScm: 'µS/cm', gcm3: 'g/cm³' }[v.unidad] || '—')}${v.p2o5 ? ' (P₂O₅)' : ''}</td><td><select data-grupo="${i}" style="min-height:36px;width:auto"><option value="suelo"${v.grupo === 'suelo' ? ' selected' : ''}>Suelo</option><option value="foliar"${v.grupo === 'foliar' ? ' selected' : ''}>Hoja</option></select></td><td class="det">${esc(v.original)}</td></tr>`))}
@@ -298,6 +299,7 @@ function mostrarRevision(r, fuente, leerForm) {
     toast(`Se pasaron ${elegidos.length} valores. Complete rendimiento meta y área en «Lote y cultivo».`);
   };
   $('#usar').addEventListener('click', () => aplicar(false));
+  $('#muestra')?.addEventListener('change', (ev) => { const r2 = releer(Number(ev.target.value)); mostrarRevision(r2, fuente, leerForm, releer); });
   $('#usar-interpretar').addEventListener('click', () => aplicar(true));
 }
 
@@ -335,7 +337,7 @@ function informe(id) {
     <dl><dt>Agricultor</dt><dd>${esc(d.agricultor || '—')}</dd><dt>Finca / lote</dt><dd>${esc([d.finca, d.lote].filter(Boolean).join(' · ') || '—')}</dd>
     <dt>Cultivo</dt><dd>${esc(nomCultivo)}${d.variedad ? ` (${esc(d.variedad)})` : ''}</dd><dt>Meta</dt><dd>${nf(d.rend, 1)} ${esc(c.unidad)} · ${nf(area, 2)} ha</dd>
     <dt>Análisis</dt><dd>${esc(d.fecha || '')} ${esc(d.laboratorio || '')}</dd></dl></div>`);
-  secc.push(`<div class="acciones no-imp"><button class="btn primario" id="imprimir">🖨️ Imprimir o guardar PDF</button><button class="btn" id="wa">Enviar resumen por WhatsApp</button><a class="btn" href="#/editar/${id}">Editar datos</a><button class="btn" id="duplicar">Duplicar para otro lote</button></div>`);
+  secc.push(`<div class="acciones no-imp"><button class="btn primario" id="imprimir">🖨️ Imprimir o guardar PDF</button><button class="btn" id="wa">Enviar resumen por WhatsApp</button><a class="btn" href="#/editar/${id}">Editar datos</a><button class="btn" id="seguimiento">Nuevo análisis de este lote</button><button class="btn" id="duplicar">Duplicar para otro lote</button></div>`);
   secc.push(`<section class="resumen"><b>Resumen del ingeniero</b><ul>${R.resumen.map((p) => `<li>${esc(p)}</li>`).join('')}</ul><a class="no-imp" href="#plan" id="ir-plan">Ver el plan de manejo nutricional con fechas ↓</a></section>`);
 
   if (R.calidad.length) {
@@ -400,7 +402,9 @@ function informe(id) {
   } else secc.push('<p class="tarjeta">No se necesitan foliares de corrección con los datos ingresados.</p>');
 
   // Plan de manejo nutricional
-  const nPlan = R.foliar.filas.length ? 9 : 7;
+  const evo = evolucion(reg, R);
+  const nPlan = (R.foliar.filas.length ? 9 : 7) + (evo ? 1 : 0);
+  if (evo) secc.push(`<h2>${nPlan - 1}. Evolución del lote</h2><p class="muted">${evo.n} análisis de ${esc(d.agricultor || '')} · ${esc([d.finca, d.lote].filter(Boolean).join(' · '))}. La flecha compara con el análisis anterior; «mejora» significa que se acerca al óptimo del cultivo.</p>${evo.html}`);
   secc.push(`<h2 id="plan">${nPlan}. Plan de manejo nutricional</h2>`);
   if (R.indice) {
     const I = R.indice; const ni = I.valor >= 85 ? 2 : I.valor >= 70 ? 3 : I.valor >= 50 ? 1 : 0;
@@ -451,10 +455,59 @@ function informe(id) {
       '', '*Calendario:*', ...R.calendario.eventos.map((ev) => `• ${ev.fecha}: ${ev.titulo}`), '', `_${AUTOR}_`].join('\n');
     open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
   });
+  $('#seguimiento').addEventListener('click', () => {
+    const e = structuredClone(reg.entrada); e.datos.fecha = hoy(); e.datos.laboratorio = ''; e.datos.inicio = ''; e.suelo = {}; e.foliar = {}; e.unidades = {};
+    guardar(K_BOR, e); location.hash = '#/nuevo'; toast('Mismo agricultor, lote y cultivo. Cargue el nuevo análisis: el informe mostrará la evolución del lote.');
+  });
   $('#duplicar').addEventListener('click', () => {
     const e = structuredClone(reg.entrada); e.datos.lote = ''; e.suelo = {}; e.foliar = {}; e.unidades = {};
     guardar(K_BOR, e); location.hash = '#/nuevo'; toast('Se copiaron agricultor, cultivo y opciones. Ingrese el análisis del nuevo lote.');
   });
+}
+
+/* ---------- Evolución del lote: compara con análisis anteriores del mismo lote ---------- */
+const clave = (d) => [d.agricultor, d.finca, d.lote].map((x) => String(x || '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()).join('|');
+function evolucion(reg, R) {
+  const d = reg.entrada.datos;
+  if (!d.lote && !d.finca) return null;
+  const k = clave(d);
+  const mismos = analisis().filter((a) => clave(a.entrada.datos) === k);
+  if (mismos.length < 2) return null;
+  const orden = mismos.map((a) => ({ a, R: a.id === reg.id ? R : analizar(a.entrada) })).sort((x, y) => String(x.a.entrada.datos.fecha || x.a.creado).localeCompare(String(y.a.entrada.datos.fecha || y.a.creado)) || String(x.a.creado).localeCompare(String(y.a.creado))).slice(-5);
+  const c = cultivo(d.cultivo);
+  // Distancia al óptimo: 0 = ideal. Sirve para decir si el cambio es mejora.
+  const distNivel = (n) => (n == null ? null : n === 2 ? 0 : n === 3 ? 0.3 : n < 2 ? 2 - n : n - 3 + 0.3);
+  const filas = [
+    ['pH', (x) => x.ctx.datos && x.suelo.filas.find((f) => f.clave === 'ph')?.valor, (v) => Math.max(0, c.ph[0] - v, v - c.ph[1]), 1],
+    ['Saturación de Al (%)', (x) => x.suelo.satAl, (v) => Math.max(0, v - c.alMax), 1],
+    ...['mo', 'p', 'k', 'ca', 'mg', 's', 'zn', 'b'].map((cl) => [null, (x) => x.suelo.filas.find((f) => f.clave === cl), null, 2, cl]),
+    ['Índice de fertilidad', (x) => x.indice?.valor, (v) => 100 - v, 0],
+  ];
+  const fmt = (v, dec) => (v == null ? '—' : nf(v, dec));
+  const cuerpo = [];
+  for (const [nombre, get, dist, dec, cl] of filas) {
+    let vals; let distF; let titulo = nombre;
+    if (cl) {
+      const fs = orden.map((o) => get(o.R));
+      if (fs.every((f) => !f)) continue;
+      titulo = `${fs.find(Boolean).nombre} (${fs.find(Boolean).unidad})`;
+      vals = fs.map((f) => f?.valor ?? null); distF = (i) => distNivel(fs[i]?.nivel);
+    } else {
+      vals = orden.map((o) => get(o.R) ?? null);
+      if (vals.every((v) => v == null)) continue;
+      distF = (i) => (vals[i] == null ? null : dist(vals[i]));
+    }
+    const n = vals.length - 1; let tend = '';
+    const ant = [...vals.keys()].slice(0, n).reverse().find((i) => vals[i] != null);
+    if (vals[n] != null && ant != null) {
+      const dd = distF(n) - distF(ant);
+      const flecha = vals[n] > vals[ant] ? '↑' : vals[n] < vals[ant] ? '↓' : '→';
+      tend = Math.abs(dd) < 1e-9 ? `${flecha} sin cambio` : dd < 0 ? `${flecha} <span class="etq n2">mejora</span>` : `${flecha} <span class="etq n0">empeora</span>`;
+    }
+    cuerpo.push(`<tr><td>${esc(titulo)}</td>${vals.map((v) => `<td class="num">${fmt(v, dec)}</td>`).join('')}<td>${tend}</td></tr>`);
+  }
+  const cab = ['Indicador', ...orden.map((o) => `#${o.a.entrada.datos.fecha || o.a.creado.slice(0, 10)}${o.a.id === reg.id ? ' (este)' : ''}`), 'Tendencia'];
+  return { n: mismos.length, html: tabla(cab, cuerpo) };
 }
 
 /* ---------- Historial ---------- */

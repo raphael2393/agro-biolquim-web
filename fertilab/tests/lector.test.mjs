@@ -87,3 +87,31 @@ test('plan de manejo: calendario, índice y metas', () => {
   assert.ok(ev.some((e) => /Nuevo análisis/.test(e.titulo)));
   assert.ok(R.indice.valor < 60); assert.ok(R.metas.some((m) => /aluminio/i.test(m.que)));
 });
+
+test('formato Colombia (cmol(+)/kg, Bray II, Olsen-EDTA)', () => {
+  const r = leerTexto(`AGROSAVIA - Laboratorio Química de Suelos
+Nombre del productor: Andrés Gómez   Municipio: Pasto
+Cultivo: Papa
+pH (Agua 1:1)  5,32
+Materia orgánica (Walkley-Black) %  9,8
+Fósforo (Bray II) mg/kg  14,2
+Aluminio intercambiable cmol(+)/kg  0,62
+Calcio intercambiable cmol(+)/kg  4,10
+Potasio intercambiable cmol(+)/kg  0,31
+CICE cmol(+)/kg  6,03
+Zinc (Olsen-EDTA) mg/kg  3,2`.split('\n'));
+  assert.equal(r.datos.metodo, 'mehlich'); assert.equal(r.datos.agricultor, 'Andrés Gómez');
+  assert.equal(val(r, 'ph'), 5.32); assert.equal(val(r, 'p'), 14.2); assert.equal(val(r, 'al'), 0.62); assert.equal(val(r, 'cice'), 6.03); assert.equal(val(r, 'zn'), 3.2);
+});
+
+test('formato vertical (nombre arriba, resultado abajo)', () => {
+  const r = leerTexto(['Parámetro: pH', 'Resultado: 6,1', 'Parámetro: Fósforo', 'Resultado: 18 ppm']);
+  assert.equal(val(r, 'ph'), 6.1); assert.equal(val(r, 'p'), 18);
+});
+
+test('varias muestras en columnas: se elige la columna', () => {
+  const t = ['Identificación     M-1     M-2     M-3', 'pH                 5,6     6,2     4,9', 'P ppm              12      30      5'];
+  assert.deepEqual(leerTexto(t).muestras, ['M-1', 'M-2', 'M-3']);
+  assert.equal(val(leerTexto(t), 'ph'), 5.6);
+  assert.equal(val(leerTexto(t, { columna: 1 }), 'p'), 30);
+});
