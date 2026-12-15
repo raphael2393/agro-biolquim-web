@@ -1,0 +1,89 @@
+/* Prueba de punta a punta en navegador.
+   Uso: python3 -m http.server 8766 --directory ..   y luego   node tests/e2e.mjs [carpeta-capturas] */
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const BASE = process.env.BASE || 'http://localhost:8766/fertilab/';
+const out = process.argv[2];
+const browser = await chromium.launch();
+const errores = [];
+/* PDF de prueba con el formato típico de un laboratorio (tabla), generado por el propio navegador. */
+const REPORTE = `<html><body style="font-family:Arial;font-size:12px;padding:30px">
+<h2>LABORATORIO DE SUELOS, FOLIARES Y AGUAS</h2><p>REPORTE DE ANÁLISIS DE SUELO &nbsp; N° 8841</p>
+<table style="width:100%"><tr><td>Propietario: Rosa Quishpe</td><td>Finca: El Rosal</td></tr><tr><td>Lote: 7</td><td>Cultivo: Maíz duro</td></tr><tr><td>Fecha de muestreo: 02/12/2026</td><td>Método: Olsen modificado</td></tr></table>
+<table border="1" cellpadding="4" style="border-collapse:collapse;margin-top:16px;width:100%"><tr><th>Parámetro</th><th>Unidad</th><th>Resultado</th><th>Interpretación</th></tr>
+${[['pH', '', '5,0', 'Ácido'], ['Materia orgánica', '%', '2,4', 'B'], ['Fósforo (P)', 'ppm', '6', 'B'], ['Azufre (S)', 'ppm', '14', 'M'], ['Potasio (K)', 'meq/100 g', '0,12', 'B'], ['Calcio (Ca)', 'meq/100 g', '2,1', 'B'],
+  ['Magnesio (Mg)', 'meq/100 g', '0,35', 'MB'], ['Aluminio (Al)', 'meq/100 g', '1,6', ''], ['Zinc (Zn)', 'ppm', '1,4', 'B'], ['Cobre (Cu)', 'ppm', '2,2', 'M'], ['Hierro (Fe)', 'ppm', '95', 'A'], ['Manganeso (Mn)', 'ppm', '6', 'M'], ['Boro (B)', 'ppm', '0,4', 'B']]
+  .map((f) => `<tr>${f.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></body></html>`;
+const PDF = await (async () => { const p = await browser.newPage(); await p.setContent(REPORTE); const b = await p.pdf({ format: 'A4' }); await p.close(); return b; })();
+const IA = { tipo: 'foliar', datos: { agricultor: 'Rosa Quishpe', cultivo: 'Maíz', fecha: '2026-12-02' }, valores: [{ parametro: 'n', matriz: 'foliar', valor: 2.3, unidad: '%', texto_original: 'N 2,3 %' }, { parametro: 'zn', matriz: 'foliar', valor: 12, unidad: 'mg/kg', texto_original: 'Zn 12' }], observaciones: [] };
+for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  const ctx = await browser.newContext({ viewport: vista, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errores.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+  const tag = vista.width > 800 ? 'pc' : 'cel';
+  await page.route('https://generativelanguage.googleapis.com/**', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(IA) }] } }] }) }));
+  await page.goto(BASE);
+  await page.getByRole('heading', { name: 'FertiLab' }).waitFor();
+  if (!(await page.textContent('body')).includes('Ing. Agr. Rafael Patiño')) throw new Error('Falta la firma del autor');
+  if (out) await page.screenshot({ path: `${out}/inicio-${tag}.png`, fullPage: true });
+  await page.click('text=＋ Escribir el análisis');
+  await page.click('#ejemplo');
+  await page.getByRole('tab', { name: /suelo/ }).click();
+  if (await page.inputValue('#f-ph') !== '5.1') throw new Error('No cargó el ejemplo');
+  if (out) await page.screenshot({ path: `${out}/form-suelo-${tag}.png`, fullPage: true });
+  await page.click('text=Interpretar y recomendar');
+  await page.getByRole('heading', { name: 'Informe de interpretación' }).waitFor();
+  const txt = await page.textContent('main');
+  for (const s of ['Interpretación del suelo', 'Programa de fertilización', 'Diagnóstico foliar', 'Diagnóstico integrado', 'Programa foliar', 'Sulfato de potasio', 'Problema de absorción']) if (!txt.includes(s)) throw new Error(`Falta en el informe: ${s}`);
+  await page.fill('[data-precio="dap"]', '42');
+  if (!/\$/.test(await page.textContent('#costo-total'))) throw new Error('No calcula el costo');
+  if (out) await page.screenshot({ path: `${out}/informe-${tag}.png`, fullPage: true });
+  await page.click('text=Historial');
+  await page.getByText('Ejemplo: Juan Pérez').first().waitFor();
+  await page.click('text=Guía de muestreo');
+  await page.getByText('Muestra foliar').first().waitFor();
+  // Carga del PDF del laboratorio (lector local, sin internet)
+  await page.goto(`${BASE}#/nuevo`);
+  await page.setInputFiles('#archivo', { name: 'reporte.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.getByText('Revise lo que se leyó').waitFor({ timeout: 20000 });
+  const filas = await page.locator('#revision tbody tr').count();
+  if (filas < 13) throw new Error(`El lector encontró solo ${filas} valores del PDF`);
+  if (await page.inputValue('#revision tbody tr:nth-child(5) input[data-val]') !== '0,12') throw new Error('Potasio mal leído');
+  if (out) await page.screenshot({ path: `${out}/carga-${tag}.png`, fullPage: true });
+  await page.click('#usar-interpretar');
+  await page.getByRole('heading', { name: 'Informe de interpretación' }).waitFor();
+  const inf = await page.textContent('main');
+  for (const s of ['Rosa Quishpe', 'Maíz duro', 'Encalado', 'Plan de manejo nutricional', 'Índice de fertilidad', 'Metas para el próximo análisis', 'Complemento Agro Biolquim', 'Alternativa con fórmula completa', 'Mejores moléculas del mercado', 'Químicos ecuatorianos']) if (!inf.includes(s)) throw new Error(`Falta tras cargar el PDF: ${s}`);
+  if (out) await page.screenshot({ path: `${out}/plan-${tag}.png`, fullPage: true });
+  // Selector de mercado: químicos ecuatorianos / colombianos
+  await page.getByRole('heading', { name: 'Mejores moléculas del mercado' }).waitFor();
+  await page.click('[data-pais="Colombia"]');
+  await page.getByText('Químicos colombianos:').waitFor();
+  if (!(await page.textContent('main')).includes('ICA')) throw new Error('No cambió al mercado colombiano');
+  if (out) await page.locator('h2#mercado + .acciones + p + .tabla-cont').screenshot({ path: `${out}/mercado-${tag}.png` });
+  // Segundo análisis del mismo lote → evolución
+  await page.click('#seguimiento');
+  await page.setInputFiles('#archivo', { name: 'reporte.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await page.getByText('Revise lo que se leyó').waitFor({ timeout: 20000 });
+  await page.fill('#revision tbody tr:nth-child(1) input[data-val]', '5,9');
+  await page.click('#usar-interpretar');
+  await page.getByRole('heading', { name: /Evolución del lote/ }).waitFor();
+  const filaPH = await page.locator('h2:has-text("Evolución del lote") + p + .tabla-cont tbody tr').first().textContent();
+  if (!/5,9\s*mejora/.test(filaPH.replace(/[↑↓→●]/g, '').replace(/\s+/g, ' '))) throw new Error(`La evolución no marca la mejora del pH: ${filaPH}`);
+  if (out) await page.locator('h2:has-text("Evolución del lote") + p + .tabla-cont').screenshot({ path: `${out}/evolucion-${tag}.png` });
+  // Foto leída con IA (respuesta simulada)
+  await page.goto(`${BASE}#/ajustes`);
+  await page.fill('#clave', 'clave-de-prueba'); await page.click('#guardar-ia');
+  await page.goto(`${BASE}#/nuevo`);
+  await page.setInputFiles('#archivo', { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await page.getByText('Revise lo que se leyó · IA').waitFor({ timeout: 10000 });
+  await page.click('#usar');
+  await page.getByRole('tab', { name: /foliar/ }).waitFor();
+  if (await page.inputValue('#f-Zn') !== '12') throw new Error('No pasó el valor leído por IA al formulario');
+  await ctx.close();
+}
+await browser.close();
+if (errores.length) { console.error(errores); process.exit(1); }
+console.log('e2e OK');
