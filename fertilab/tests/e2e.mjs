@@ -104,12 +104,12 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   for (const x of ['FertiLab', 'Creada por Ing. Agr. Rafael Patiño', 'Luis Chicaiza', 'Plan de fertilización por labor', 'Retape (30 días)', 'Alzada de tierra', 'Aporque (120 días', 'Desinfección de semilla', 'Fluazinam', 'Agro Biolquim', 'Polilla guatemalteca', 'Calendario del plan', 'Recibí conforme', 'P2O5']) if (!tpdf.includes(x)) throw new Error(`Falta en el PDF: ${x}`);
   // Tomate bajo invernadero y maíz: programa sanitario con alertas del análisis
   await page.evaluate(() => localStorage.setItem('fertilab.analisis', JSON.stringify([
-    { id: 'tom1', creado: '2026-12-15T10:00:00Z', entrada: { datos: { agricultor: 'Prueba', lote: 'Invernadero 1', cultivo: 'tomate', rend: 150, area: 0.2, pais: 'Colombia', inicio: '2027-02-01' }, suelo: { ph: '5,6', ca: '2', k: '1,2', mg: '1', ce: '3,4' }, foliar: {}, unidades: {}, opciones: {} } },
+    { id: 'tom1', creado: '2026-12-15T10:00:00Z', entrada: { datos: { agricultor: 'Prueba', lote: 'Invernadero 1', cultivo: 'tomate_inv', rend: 150, area: 0.2, pais: 'Colombia', inicio: '2027-02-01' }, suelo: { ph: '5,6', ca: '2', k: '1,2', mg: '1', ce: '3,4' }, foliar: {}, unidades: {}, opciones: {} } },
     { id: 'mai1', creado: '2026-12-15T10:00:00Z', entrada: { datos: { agricultor: 'Prueba', lote: 'Lote 5', cultivo: 'maiz', rend: 9, area: 3, pais: 'Ecuador', inicio: '2027-01-05' }, suelo: { ph: '5,8', k: '0,12', ca: '4', mg: '1' }, foliar: {}, unidades: {}, opciones: {} } }])));
   await page.goto(`${BASE}#/informe/tom1`);
   await page.getByRole('heading', { name: /Sanidad.*Tomate bajo invernadero/ }).waitFor();
   const tt = await page.textContent('main');
-  for (const x of ['Lo que dice su análisis sobre la sanidad', 'pudrición apical', 'Tuta absoluta', 'Oxatiapiprolina', 'Preparación del invernadero', 'la mejor']) if (!tt.includes(x)) throw new Error(`Falta en tomate: ${x}`);
+  for (const x of ['Lo que dice su análisis sobre la sanidad', 'pudrición apical', 'Tuta absoluta', 'Oxatiapiprolina', 'Preparación del invernadero', 'la mejor', 'kg/ha por semana', 'Fertirriego: 20 semanas']) if (!tt.includes(x)) throw new Error(`Falta en tomate: ${x}`);
   if (out) await page.locator('.alerta-san').screenshot({ path: `${out}/tomate-alertas-${tag}.png` });
   if (out) await page.locator('.tarjeta.san').nth(5).screenshot({ path: `${out}/tomate-llenado-${tag}.png` });
   const [dt] = await Promise.all([page.waitForEvent('download'), page.click('#pdf')]);

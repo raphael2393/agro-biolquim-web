@@ -30,7 +30,7 @@ export function complementos(R, ctx) {
   const bajoSuelo = (k) => { const f = fila(k); return f && f.nivel != null && f.nivel <= 1; };
   const lim = new Set(R.foliar.limitantes.map((x) => x.n));
   const absorcion = R.integrado.filter((x) => x.dx.startsWith('Problema de absorción')).map((x) => x.nombre.toLowerCase());
-  const fruto = c.perenne || ['tomate', 'pimiento', 'fresa', 'pina', 'maracuya', 'cana'].includes(c.id);
+  const fruto = c.perenne || ['tomate', 'tomate_inv', 'pimiento', 'fresa', 'pina', 'maracuya', 'granadilla', 'cana'].includes(c.id);
 
   if (bajoSuelo('mo')) pon('humiroot', 'Materia orgánica baja: los húmicos mejoran la estructura y retienen nutrientes', 3);
   if (absorcion.length) pon('humiroot', `Problema de absorción de ${absorcion.join(', ')}: activar raíz y vida del suelo`, 4);

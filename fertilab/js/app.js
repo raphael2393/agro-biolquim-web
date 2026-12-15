@@ -388,7 +388,8 @@ function informe(id) {
   // Fraccionamiento
   secc.push(`<h3>Reparto por etapa${d.dens ? ` (${nf(d.dens)} plantas/ha)` : ''}</h3>`);
   secc.push(R.plan.map((a, i) => `<div class="tarjeta aplic"><b>Aplicación ${i + 1}: ${esc(a.etapa)}</b> <span class="muted">${a.dia != null ? `· día ${a.dia} ` : ''}· ${nf(a.total)} kg/ha · ${nf((a.total * area) / 50, 1)} sacos para el lote${a.gPlanta != null ? ` · <b>${nf(a.gPlanta)} g/planta</b>` : ''}</span>
-    ${a.items.length ? tabla(['Producto', '#kg/ha', '#kg para el lote', ...(d.dens ? ['#g/planta'] : [])], a.items.map((it) => `<tr><td>${esc(it.nombre)}</td><td class="num">${nf(it.kg)}</td><td class="num">${nf(it.kg * area)}</td>${d.dens ? `<td class="num">${nf(it.gPlanta)}</td>` : ''}</tr>`)) : '<p class="muted">Sin productos en esta etapa.</p>'}</div>`).join(''));
+    ${a.sem ? `<p class="muted">Fertirriego: ${a.sem} semanas. Divida en dosis semanales (o 2–3 veces por semana) según la columna «por semana».</p>` : ''}
+    ${a.items.length ? tabla(['Producto', '#kg/ha', '#kg para el lote', ...(a.sem ? ['#kg/ha por semana', '#kg lote por semana'] : []), ...(d.dens && !a.sem ? ['#g/planta'] : [])], a.items.map((it) => `<tr><td>${esc(it.nombre)}</td><td class="num">${nf(it.kg)}</td><td class="num">${nf(it.kg * area, 1)}</td>${a.sem ? `<td class="num"><b>${nf(it.kg / a.sem, 1)}</b></td><td class="num">${nf((it.kg * area) / a.sem, 2)}</td>` : ''}${d.dens && !a.sem ? `<td class="num">${nf(it.gPlanta)}</td>` : ''}</tr>`)) : '<p class="muted">Sin productos en esta etapa.</p>'}</div>`).join(''));
   secc.push(`<p class="nota">Mezcle solo productos compatibles (no junte nitrato de calcio con sulfatos ni fosfatos; no mezcle urea con cal). Aplique con el suelo húmedo y tape o incorpore la urea. ${esc(c.notas || '')}</p>`);
 
   // Foliar

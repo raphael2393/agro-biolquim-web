@@ -190,7 +190,7 @@ export function leerTexto(lineas, { columna = 0 } = {}) {
 /* Datos del encabezado: agricultor, finca, lote, fecha, laboratorio, cultivo y método. */
 const CORTE = /\s{2,}|\s+(?=(?:finca|hacienda|predio|lote|parcela|fecha|cultivo|provincia|canton|cedula|ruc|c\.i\.|telefono|codigo|muestra|ubicacion)\b)/i;
 const CULT = [
-  [/tomate\s+de\s+arbol/, 'tomate_arbol'], [/maiz\s+(suave|choclo)|choclo/, 'maiz_suave'], [/\bmaiz/, 'maiz'], [/banano|banana/, 'banano'], [/platano/, 'platano'],
+  [/tomate\s+de\s+arbol/, 'tomate_arbol'], [/tomate.*(invernadero|bajo cubierta|hidroponi)|invernadero.*tomate/, 'tomate_inv'], [/granadilla/, 'granadilla'], [/maiz\s+(suave|choclo)|choclo/, 'maiz_suave'], [/\bmaiz/, 'maiz'], [/banano|banana/, 'banano'], [/platano/, 'platano'],
   [/cacao/, 'cacao'], [/\bcafe/, 'cafe'], [/palma/, 'palma'], [/\bcana\b|cana de azucar/, 'cana'], [/\bpapa\b|patata/, 'papa'], [/arroz/, 'arroz'],
   [/frejol|frijol|poroto/, 'frejol'], [/\bsoya|soja/, 'soya'], [/arveja/, 'arveja'], [/tomate/, 'tomate'], [/pimiento|\baji\b/, 'pimiento'], [/brocoli|coliflor/, 'brocoli'],
   [/cebolla/, 'cebolla'], [/lechuga/, 'lechuga'], [/fresa|frutilla/, 'fresa'], [/\bmora\b/, 'mora'], [/maracuya/, 'maracuya'], [/\bpina\b/, 'pina'], [/mango/, 'mango'],
