@@ -2,6 +2,8 @@
 import { CULTIVOS, GENERICO, cultivo } from './cultivos.js';
 import { analizar } from './motor.js';
 import { FERT, NUTRIENTES } from './rangos.js';
+import { leerTexto, agruparLineas, desdeIA, aEntrada, nombreParam } from './lector.js';
+import { leerConIA, claveIA, guardarClaveIA, modeloIA, guardarModeloIA } from './ia.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -41,13 +43,13 @@ const vacio = () => ({ datos: { fecha: hoy(), metodo: 'olsen', tipoSuelo: 'miner
 
 /* ---------- Rutas ---------- */
 const rutas = [
-  [/^#\/?$/, inicio], [/^#\/nuevo$/, () => formulario()], [/^#\/editar\/(.+)$/, (id) => formulario(id)],
-  [/^#\/informe\/(.+)$/, informe], [/^#\/historial$/, historial], [/^#\/guia$/, guia],
+  [/^#\/?$/, inicio], [/^#\/nuevo(\?cargar)?$/, (c) => formulario(null, !!c)], [/^#\/editar\/(.+)$/, (id) => formulario(id)],
+  [/^#\/informe\/(.+)$/, informe], [/^#\/historial$/, historial], [/^#\/guia$/, guia], [/^#\/ajustes$/, ajustes],
 ];
 function ir() {
   const h = location.hash || '#/';
   for (const [re, fn] of rutas) { const m = h.match(re); if (m) { fn(...m.slice(1)); break; } }
-  const r = h.split('/')[1] || 'inicio';
+  const r = (h.split('/')[1] || 'inicio').replace(/\?.*/, '');
   $$('.cab nav a').forEach((a) => a.classList.toggle('activo', a.dataset.r === (r === '' ? 'inicio' : r)));
   window.scrollTo(0, 0);
 }
@@ -62,16 +64,18 @@ function inicio() {
       <h1>FertiLab</h1>
       <p class="lema">Interpreta tu suelo. Nutre con precisión.</p>
       <p>Ingrese el análisis de suelo y el foliar tal como vienen del laboratorio. FertiLab revisa que los datos tengan sentido, los interpreta para su cultivo y le entrega en segundos la cal, el programa de fertilización en sacos y por planta, y los foliares de corrección.</p>
-      <div class="acciones"><a class="btn lima" href="#/nuevo">＋ Nuevo análisis</a><a class="btn" href="#/historial">Historial (${n})</a><a class="btn" href="#/guia">Cómo tomar la muestra</a></div>
+      <div class="acciones"><a class="btn lima" href="#/nuevo?cargar">📄 Cargar PDF o foto del análisis</a><a class="btn" href="#/nuevo">＋ Escribir el análisis</a><a class="btn" href="#/historial">Historial (${n})</a><a class="btn" href="#/guia">Cómo tomar la muestra</a></div>
       <p class="firma">Creada por <b>${AUTOR}</b></p>
     </div>
     <img src="img/icon-512.png" alt="Logotipo de FertiLab: matraz de laboratorio con una hoja sobre capas de suelo" width="240" height="240">
   </section>
   <div class="pasos">
+    <div class="paso"><b>0. Lectura del reporte</b>Suba el PDF del laboratorio (o una foto): FertiLab encuentra cada valor, su unidad y el método, y se los muestra para revisar antes de interpretar.</div>
     <div class="paso"><b>1. Control de calidad</b>Detecta unidades confundidas (ppm por cmol, g/kg por %), datos imposibles y lo que falta pedir al laboratorio.</div>
     <div class="paso"><b>2. Interpretación</b>Niveles del suelo según el método del laboratorio, saturación de Al, relaciones Ca/Mg/K, salinidad, sodio y textura.</div>
     <div class="paso"><b>3. Diagnóstico foliar</b>Rangos de suficiencia del cultivo, desviación del óptimo (DOP), orden de nutrientes limitantes y cruce con el suelo.</div>
     <div class="paso"><b>4. Recomendación</b>Cal o yeso en t/ha, nutrientes en kg/ha, productos en sacos, reparto por etapa y g/planta, y foliares por tanque de 200 L.</div>
+    <div class="paso"><b>5. Plan de manejo nutricional</b>Índice de fertilidad con el factor que más limita, calendario con fechas (enmiendas, abonadas, foliares y muestreos) y metas medibles para el próximo análisis.</div>
   </div>
   <p class="nota">${CULTIVOS.length} cultivos con datos propios (banano, cacao, café, papa, maíz, arroz, palma, hortalizas, frutales, flores, pastos…) y una opción para cualquier otro cultivo.</p>`;
 }
@@ -83,14 +87,27 @@ function campo(nombre, etiqueta, valor, extra = '', ayuda = '') {
 }
 const numInput = (grupo, k, v) => `<input id="f-${k}" data-g="${grupo}" name="${k}" inputmode="decimal" autocomplete="off" value="${esc(v ?? '')}">`;
 
-function formulario(id) {
+let importada = null;
+function formulario(id, abrirCarga = false) {
   editando = id || null;
-  entrada = id ? structuredClone(analisis().find((a) => a.id === id)?.entrada || vacio()) : leer(K_BOR, null) || vacio();
+  entrada = importada || (id ? structuredClone(analisis().find((a) => a.id === id)?.entrada || vacio()) : leer(K_BOR, null) || vacio());
+  const vieneDeCarga = !!importada; importada = null;
   const d = entrada.datos;
   const opts = [...new Set(CULTIVOS.map((c) => c.grupo))].map((g) => `<optgroup label="${g}">${CULTIVOS.filter((c) => c.grupo === g).map((c) => `<option value="${c.id}">${c.nombre}</option>`).join('')}</optgroup>`).join('') + `<option value="otro">${GENERICO.nombre}</option>`;
   $('#main').innerHTML = `
   <h1>${id ? 'Editar análisis' : 'Nuevo análisis'}</h1>
-  <p class="muted">Copie los valores tal como están en el reporte del laboratorio. Deje en blanco lo que no tenga. Se guarda solo mientras escribe.</p>
+  <section class="tarjeta carga" id="carga">
+    <h2 style="margin-top:0">📄 Cargar el reporte del laboratorio</h2>
+    <p class="muted">PDF del laboratorio (se lee en el celular, sin internet) o foto / PDF escaneado (se lee con IA, necesita internet). Después revise los valores antes de interpretar.</p>
+    <div class="acciones" style="margin:.4rem 0">
+      <label class="btn primario">Elegir PDF o foto<input type="file" id="archivo" accept="application/pdf,image/*" hidden></label>
+      <button class="btn" type="button" id="leer-ia" hidden>🤖 Leer con IA</button>
+      <a class="btn chico" href="#/ajustes">Ajustes de IA</a>
+    </div>
+    <p id="carga-estado" class="muted" aria-live="polite"></p>
+    <div id="revision"></div>
+  </section>
+  <p class="muted">${vieneDeCarga ? '<b>Valores cargados del reporte.</b> Revise cada pestaña y complete lo que falte (rendimiento meta, área). ' : ''}Copie los valores tal como están en el reporte del laboratorio. Deje en blanco lo que no tenga. Se guarda solo mientras escribe.</p>
   <div class="pestanas" role="tablist">
     <button role="tab" aria-selected="true" data-t="datos">1 · Lote y cultivo</button>
     <button role="tab" aria-selected="false" data-t="suelo">2 · Análisis de suelo</button>
@@ -110,6 +127,7 @@ function formulario(id) {
         ${campo('rend', 'Rendimiento meta', '', `<input id="f-rend" name="rend" inputmode="decimal" value="${esc(d.rend ?? '')}">`, '<span id="u-rend"></span>')}
         ${campo('area', 'Área del lote (ha)', '', `<input id="f-area" name="area" inputmode="decimal" value="${esc(d.area ?? '')}">`)}
         ${campo('dens', 'Plantas por hectárea', '', `<input id="f-dens" name="dens" inputmode="numeric" value="${esc(d.dens ?? '')}">`, '<span id="u-dens">Para calcular gramos por planta</span>')}
+        ${campo('inicio', 'Siembra o inicio del programa', '', `<input id="f-inicio" name="inicio" type="date" value="${esc(d.inicio ?? '')}">`, 'Para poner fechas al plan de manejo')}
       </div>
       <div id="necesidad-otro" class="rejilla" hidden style="margin-top:.8rem">
         ${campo('nN', 'Necesidad N (kg/ha)', d.nN)}${campo('nP', 'Necesidad P₂O₅ (kg/ha)', d.nP)}${campo('nK', 'Necesidad K₂O (kg/ha)', d.nK)}
@@ -175,16 +193,125 @@ function formulario(id) {
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     entrada = leerForm();
-    if (!Object.values(entrada.suelo).length && !Object.values(entrada.foliar).length) { toast('Ingrese al menos un dato del análisis de suelo o foliar.'); return; }
-    const lista = analisis();
-    const id = editando || `a${Date.now().toString(36)}`;
-    const reg = { id, creado: editando ? lista.find((a) => a.id === id)?.creado : new Date().toISOString(), actualizado: new Date().toISOString(), entrada };
-    guardar(K_AN, [reg, ...lista.filter((a) => a.id !== id)]);
-    if (!editando) localStorage.removeItem(K_BOR);
-    location.hash = `#/informe/${id}`;
+    registrar(entrada);
   });
   $('#ejemplo').addEventListener('click', () => { guardar(K_BOR, EJEMPLO); editando = null; formulario(); toast('Ejemplo cargado: papa en suelo de ceniza volcánica.'); });
   $('#limpiar').addEventListener('click', () => { localStorage.removeItem(K_BOR); formulario(); });
+  prepararCarga(leerForm);
+  if (abrirCarga) { $('#carga').scrollIntoView(); $('#archivo').click?.(); }
+}
+
+function registrar(e) {
+  if (!Object.values(e.suelo).length && !Object.values(e.foliar).length) { toast('Ingrese al menos un dato del análisis de suelo o foliar.'); return; }
+  const lista = analisis();
+  const id = editando || `a${Date.now().toString(36)}`;
+  const reg = { id, creado: editando ? lista.find((a) => a.id === id)?.creado : new Date().toISOString(), actualizado: new Date().toISOString(), entrada: e };
+  guardar(K_AN, [reg, ...lista.filter((a) => a.id !== id)]);
+  if (!editando) localStorage.removeItem(K_BOR);
+  location.hash = `#/informe/${id}`;
+}
+
+/* ---------- Carga del reporte (PDF o foto) ---------- */
+let pdfjs = null;
+async function textoDePDF(buf) {
+  if (!pdfjs) {
+    pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  }
+  const doc = await pdfjs.getDocument({ data: buf, isEvalSupported: false }).promise;
+  const items = [];
+  for (let n = 1; n <= Math.min(doc.numPages, 6); n++) {
+    const pag = await doc.getPage(n);
+    const tc = await pag.getTextContent();
+    for (const it of tc.items) if (it.str) items.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || it.height || 10, pagina: n });
+  }
+  return agruparLineas(items);
+}
+const aBase64 = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
+async function achicarImagen(file) {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img || Math.max(img.width, img.height) <= 2200) return file;
+  const k = 2200 / Math.max(img.width, img.height);
+  const cv = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return new Promise((ok) => cv.toBlob((b) => ok(b || file), 'image/jpeg', 0.88));
+}
+
+function prepararCarga(leerForm) {
+  const estado = (t) => { $('#carga-estado').innerHTML = t; };
+  let archivo = null;
+  const conIA = async () => {
+    if (!archivo) return;
+    if (!claveIA()) { estado('Para leer fotos o PDF escaneados escriba primero la clave de Gemini en <a href="#/ajustes">Ajustes de IA</a> (es gratis).'); return; }
+    estado('🤖 Leyendo el reporte con IA… (10 a 30 segundos)');
+    try {
+      const esImg = archivo.type.startsWith('image/');
+      const blob = esImg ? await achicarImagen(archivo) : archivo;
+      if (blob.size > 15e6) throw new Error('El archivo pesa más de 15 MB: envíe solo las páginas del análisis o una foto.');
+      const j = await leerConIA({ base64: await aBase64(blob), mime: esImg ? (blob.type || 'image/jpeg') : 'application/pdf' });
+      mostrarRevision(desdeIA(j), 'IA (Gemini)', leerForm);
+      estado('✅ Leído con IA. Revise cada valor con el reporte en la mano: la IA puede equivocarse.');
+    } catch (e) { estado(`⛔ ${esc(e.message)}`); }
+  };
+  $('#leer-ia').addEventListener('click', conIA);
+  $('#archivo').addEventListener('change', async (ev) => {
+    archivo = ev.target.files[0]; if (!archivo) return;
+    $('#revision').innerHTML = ''; $('#leer-ia').hidden = false;
+    if (archivo.type.startsWith('image/')) { estado('Es una foto: se lee con IA.'); await conIA(); return; }
+    estado('Leyendo el PDF en este equipo…');
+    try {
+      const lineas = await textoDePDF(await archivo.arrayBuffer());
+      const r = leerTexto(lineas);
+      if (r.valores.length >= 4) { mostrarRevision(r, 'lector de FertiLab (sin internet)', leerForm); estado(`✅ Se encontraron ${r.valores.length} valores. Si falta alguno o la tabla del laboratorio es compleja, pruebe «Leer con IA».`); }
+      else if (claveIA()) { estado(`El PDF ${lineas.length ? 'tiene poco texto legible' : 'es una imagen escaneada'}: se lee con IA…`); await conIA(); }
+      else estado(`El PDF ${lineas.length ? 'tiene poco texto legible' : 'es una imagen escaneada (no tiene texto)'}. Para leerlo use «Leer con IA» (configure la clave en <a href="#/ajustes">Ajustes de IA</a>) o escriba los valores abajo.`);
+    } catch (e) { estado(`⛔ No se pudo abrir el PDF (${esc(e.message)}). ¿Está protegido con contraseña? Pruebe con una foto.`); }
+  });
+}
+
+function mostrarRevision(r, fuente, leerForm) {
+  const grupos = r.valores;
+  const d = r.datos;
+  const filasDatos = [['agricultor', 'Agricultor'], ['finca', 'Finca'], ['lote', 'Lote'], ['fecha', 'Fecha'], ['laboratorio', 'Laboratorio'], ['cultivoTexto', 'Cultivo en el reporte']].filter(([k]) => d[k]);
+  $('#revision').innerHTML = `
+    <h3>Revise lo que se leyó · ${esc(fuente)}</h3>
+    <p class="muted">Tipo de análisis: <b>${r.tipo === 'foliar' ? 'foliar' : 'de suelo'}</b>${d.metodo ? ` · método: <b>${d.metodo === 'olsen' ? 'Olsen modificado' : 'Bray / Mehlich / DTPA'}</b>` : ''}${d.cultivo ? ` · cultivo reconocido: <b>${esc(cultivo(d.cultivo).nombre)}</b>` : ''}. Corrija cualquier número y desmarque lo que no corresponda.</p>
+    ${filasDatos.length ? `<p class="chips">${filasDatos.map(([k, n]) => `<span class="chip">${n}: <b>${esc(d[k])}</b></span>`).join('')}</p>` : ''}
+    ${r.avisos.length ? `<ul class="avisos">${r.avisos.map((a) => `<li class="aviso">${esc(a)}</li>`).join('')}</ul>` : ''}
+    ${tabla(['Usar', 'Parámetro', 'Valor', 'Unidad leída', 'Es de', 'Texto del reporte'], grupos.map((v, i) => `<tr><td><input type="checkbox" data-usar="${i}" checked aria-label="Usar ${esc(nombreParam(v.clave))}" style="min-height:auto;width:auto"></td><td><b>${esc(nombreParam(v.clave))}</b>${v.nota ? `<span class="det">${esc(v.nota)}</span>` : ''}</td><td><input data-val="${i}" value="${String(v.valor).replace('.', ',')}" inputmode="decimal" style="width:90px;min-height:36px"></td><td>${esc({ cmol: 'cmol/kg (meq)', ppm: 'ppm (mg/kg)', pct: '%', gkg: 'g/kg', dSm: 'dS/m', uScm: 'µS/cm', gcm3: 'g/cm³' }[v.unidad] || '—')}${v.p2o5 ? ' (P₂O₅)' : ''}</td><td><select data-grupo="${i}" style="min-height:36px;width:auto"><option value="suelo"${v.grupo === 'suelo' ? ' selected' : ''}>Suelo</option><option value="foliar"${v.grupo === 'foliar' ? ' selected' : ''}>Hoja</option></select></td><td class="det">${esc(v.original)}</td></tr>`))}
+    <div class="acciones"><button class="btn primario" type="button" id="usar">Pasar estos valores al formulario</button><button class="btn" type="button" id="usar-interpretar">Pasar e interpretar de una vez</button></div>`;
+  const aplicar = (interpretar) => {
+    const elegidos = grupos.map((v, i) => ({ ...v, valor: Number(String($(`[data-val="${i}"]`).value).replace(',', '.')), grupo: $(`[data-grupo="${i}"]`).value }))
+      .filter((v, i) => $(`[data-usar="${i}"]`).checked && Number.isFinite(v.valor));
+    const conv = aEntrada(elegidos);
+    const e = leerForm();
+    const quitarUnidades = Object.keys(conv.suelo).filter((k) => ['k', 'ca', 'mg', 'na'].includes(k));
+    for (const k of quitarUnidades) delete e.unidades[k];
+    Object.assign(e.suelo, conv.suelo); Object.assign(e.foliar, conv.foliar); Object.assign(e.unidades, conv.unidades);
+    for (const k of ['agricultor', 'finca', 'lote', 'fecha', 'laboratorio', 'metodo']) if (d[k]) e.datos[k] = d[k];
+    if (d.cultivo) e.datos.cultivo = d.cultivo;
+    if (conv.notas.length) toast(conv.notas.join(' · '));
+    if (!editando) guardar(K_BOR, e);
+    if (interpretar) { registrar(e); return; }
+    importada = e; formulario(editando);
+    $$('.pestanas button')[r.tipo === 'foliar' ? 2 : 1]?.click();
+    toast(`Se pasaron ${elegidos.length} valores. Complete rendimiento meta y área en «Lote y cultivo».`);
+  };
+  $('#usar').addEventListener('click', () => aplicar(false));
+  $('#usar-interpretar').addEventListener('click', () => aplicar(true));
+}
+
+/* ---------- Ajustes de IA ---------- */
+function ajustes() {
+  $('#main').innerHTML = `<h1>Ajustes de IA</h1>
+  <div class="tarjeta"><p>La IA (Gemini, de Google) solo se usa para leer <b>fotos y PDF escaneados</b>. Los PDF con texto se leen en el equipo, sin internet y sin clave. La interpretación y la recomendación siempre las hace FertiLab, no la IA.</p>
+  <ol class="guia"><li>Entre a <b>aistudio.google.com</b> con su cuenta de Google.</li><li>Toque <b>Get API key → Create API key</b> (es gratis) y cópiela.</li><li>Péguela aquí. Es la misma clave de AgroControl: si ya la puso allí, ya funciona aquí.</li></ol>
+  <div class="rejilla"><div class="campo"><label for="clave">Clave de Gemini</label><input id="clave" type="password" autocomplete="off" value="${esc(claveIA())}" placeholder="AIza…"></div>
+  <div class="campo"><label for="modelo">Modelo</label><input id="modelo" value="${esc(modeloIA())}"><small>Recomendado: gemini-2.5-flash</small></div></div>
+  <div class="acciones"><button class="btn primario" id="guardar-ia">Guardar</button><button class="btn peligro" id="borrar-ia">Borrar clave</button></div>
+  <p class="nota">La clave se guarda solo en este dispositivo. El reporte se envía a Google únicamente cuando usted toca «Leer con IA» o sube una foto.</p></div>`;
+  $('#guardar-ia').addEventListener('click', () => { guardarClaveIA($('#clave').value); guardarModeloIA($('#modelo').value); toast('Ajustes guardados.'); history.back(); });
+  $('#borrar-ia').addEventListener('click', () => { guardarClaveIA(''); $('#clave').value = ''; toast('Clave borrada.'); });
 }
 
 /* ---------- Informe ---------- */
@@ -209,7 +336,7 @@ function informe(id) {
     <dt>Cultivo</dt><dd>${esc(nomCultivo)}${d.variedad ? ` (${esc(d.variedad)})` : ''}</dd><dt>Meta</dt><dd>${nf(d.rend, 1)} ${esc(c.unidad)} · ${nf(area, 2)} ha</dd>
     <dt>Análisis</dt><dd>${esc(d.fecha || '')} ${esc(d.laboratorio || '')}</dd></dl></div>`);
   secc.push(`<div class="acciones no-imp"><button class="btn primario" id="imprimir">🖨️ Imprimir o guardar PDF</button><button class="btn" id="wa">Enviar resumen por WhatsApp</button><a class="btn" href="#/editar/${id}">Editar datos</a><button class="btn" id="duplicar">Duplicar para otro lote</button></div>`);
-  secc.push(`<section class="resumen"><b>Resumen del ingeniero</b><ul>${R.resumen.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></section>`);
+  secc.push(`<section class="resumen"><b>Resumen del ingeniero</b><ul>${R.resumen.map((p) => `<li>${esc(p)}</li>`).join('')}</ul><a class="no-imp" href="#plan" id="ir-plan">Ver el plan de manejo nutricional con fechas ↓</a></section>`);
 
   if (R.calidad.length) {
     const ic = { error: '⛔', aviso: '⚠️', falta: '📋', info: 'ℹ️' };
@@ -272,6 +399,23 @@ function informe(id) {
     secc.push('<p class="nota">Volumen orientativo: 200–400 L/ha según el tamaño del cultivo. Ajustar el pH del caldo a 5,5–6,5, aplicar en horas frescas (antes de las 10 h o después de las 16 h), con adherente, y hacer prueba de compatibilidad en un frasco antes de mezclar en el tanque.</p>');
   } else secc.push('<p class="tarjeta">No se necesitan foliares de corrección con los datos ingresados.</p>');
 
+  // Plan de manejo nutricional
+  const nPlan = R.foliar.filas.length ? 9 : 7;
+  secc.push(`<h2 id="plan">${nPlan}. Plan de manejo nutricional</h2>`);
+  if (R.indice) {
+    const I = R.indice; const ni = I.valor >= 85 ? 2 : I.valor >= 70 ? 3 : I.valor >= 50 ? 1 : 0;
+    secc.push(`<div class="kpis"><div class="kpi"><small>Índice de fertilidad FertiLab</small><b>${I.valor}</b> <span>/ 100 · ${etq(ni, I.clase)}</span><div class="medidor" aria-hidden="true"><i class="bg${ni}" style="width:${I.valor}%"></i></div></div>
+      <div class="kpi"><small>Factor que más limita (ley del mínimo)</small><b style="font-size:1.1rem">${I.limitante ? esc(I.limitante.nombre) : 'Ninguno importante'}</b> <span>${I.limitante ? `puntaje ${I.limitante.puntaje}/100: corregirlo primero rinde más que subir lo demás` : ''}</span></div></div>`);
+    secc.push(`<details class="no-imp"><summary>Ver cómo se calculó el índice</summary>${tabla(['Componente', '#Puntaje', '#Peso'], [...I.componentes].sort((a, b) => a.puntaje - b.puntaje).map((x) => `<tr><td>${esc(x.nombre)}</td><td class="num">${x.puntaje}</td><td class="num">${String(x.peso).replace('.', ',')}</td></tr>`))}</details>`);
+  }
+  const C = R.calendario;
+  const ICO = { enmienda: '🪨', suelo: '🌱', foliar: '💧', monitoreo: '🔬' };
+  const fLarga = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-EC', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  secc.push(`<h3>Calendario${d.inicio ? '' : ' (inicio supuesto: 30 días después del análisis; ponga la fecha real en «Editar datos»)'}</h3><p class="muted">Día 0 = ${fLarga(C.inicio)} (siembra o inicio del programa).</p>
+    <ol class="crono">${C.eventos.map((ev) => `<li class="ev-${ev.tipo}"><div class="ev-fecha"><b>${fLarga(ev.fecha)}</b><span>día ${ev.dias > 0 ? '+' : ''}${ev.dias}</span></div><div><b>${ICO[ev.tipo]} ${esc(ev.titulo)}</b>${ev.detalle.length ? `<ul>${ev.detalle.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div></li>`).join('')}</ol>
+    <div class="acciones no-imp"><button class="btn" id="ics">📅 Agregar al calendario del celular</button></div>`);
+  if (R.metas.length) secc.push(`<h3>Metas para el próximo análisis</h3>${tabla(['Indicador', 'Hoy', 'Meta'], R.metas.map((m) => `<tr><td>${esc(m.que)}</td><td>${esc(m.hoy)}</td><td><b>${esc(m.meta)}</b></td></tr>`))}<p class="nota">Si en el próximo análisis las metas no se mueven, el problema no es la dosis: revise drenaje, compactación, raíces y la forma de aplicar.</p>`);
+
   secc.push(`<div class="firmas"><div>${AUTOR}<br><span class="muted">Ingeniero agrónomo</span></div><div>${esc(d.agricultor || 'Agricultor')}<br><span class="muted">Recibí conforme</span></div></div>
     <p class="muted" style="text-align:center;margin-top:1.5rem">Generado con FertiLab — creada por ${AUTOR}. Repita el análisis de suelo cada 1–2 años y el foliar en cada ciclo para ajustar el programa.</p>`);
 
@@ -289,9 +433,22 @@ function informe(id) {
   $$('[data-precio]').forEach((i) => i.addEventListener('input', () => { precios[i.dataset.precio] = i.value; guardar(K_PRE, precios); recalcular(); }));
   recalcular();
   $('#imprimir').addEventListener('click', () => print());
+  $('#ir-plan')?.addEventListener('click', (ev) => { ev.preventDefault(); $('#plan').scrollIntoView({ behavior: 'smooth' }); });
+  $('#ics').addEventListener('click', () => {
+    const f = (iso) => iso.replaceAll('-', '');
+    const lim = (s) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FertiLab//Ing. Agr. Rafael Patino//ES', ...R.calendario.eventos.flatMap((ev, i) => {
+      const fin = new Date(`${ev.fecha}T12:00:00Z`); fin.setUTCDate(fin.getUTCDate() + 1);
+      return ['BEGIN:VEVENT', `UID:${id}-${i}@fertilab`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, `DTSTART;VALUE=DATE:${f(ev.fecha)}`, `DTEND;VALUE=DATE:${f(fin.toISOString().slice(0, 10))}`,
+        `SUMMARY:${lim(`${ev.titulo} · ${d.lote || nomCultivo}`)}`, `DESCRIPTION:${lim([`${nomCultivo} · ${d.agricultor || ''}`, ...ev.detalle].join('\n'))}`, 'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:FertiLab', 'END:VALARM', 'END:VEVENT'];
+    }), 'END:VCALENDAR'].join('\r\n');
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    Object.assign(document.createElement('a'), { href: url, download: `plan-${(d.lote || nomCultivo).replace(/\W+/g, '-')}.ics` }).click(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
   $('#wa').addEventListener('click', () => {
     const t = [`*FertiLab — ${nomCultivo}*`, `${d.agricultor || ''} ${d.lote ? `· ${d.lote}` : ''}`.trim(), '', ...R.resumen.map((p) => `• ${p}`), '', '*Productos por hectárea:*',
-      ...todos.map((p) => `• ${p.nombre}: ${p.kg} kg (${nf(p.kg / 50, 1)} sacos)`), ...(R.foliares.length ? ['', '*Foliares:*', ...R.foliares.map((f) => `• ${f.nombre}: ${f.prod}, ${f.dosis}`)] : []), '', `_${AUTOR}_`].join('\n');
+      ...todos.map((p) => `• ${p.nombre}: ${p.kg} kg (${nf(p.kg / 50, 1)} sacos)`), ...(R.foliares.length ? ['', '*Foliares:*', ...R.foliares.map((f) => `• ${f.nombre}: ${f.prod}, ${f.dosis}`)] : []),
+      '', '*Calendario:*', ...R.calendario.eventos.map((ev) => `• ${ev.fecha}: ${ev.titulo}`), '', `_${AUTOR}_`].join('\n');
     open(`https://wa.me/?text=${encodeURIComponent(t)}`, '_blank', 'noopener');
   });
   $('#duplicar').addEventListener('click', () => {

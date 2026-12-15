@@ -28,7 +28,7 @@ Aplicación interna en `facturacion/` (clientes, ventas Colombia/Ecuador, venta 
 Aplicación de campo en `asistente/`: agricultores (cédula, celular, GPS, cultivos y extensión), aplicaciones con próxima fecha automática (semanal, quincenal, mensual), dosis, costos y fecha segura de cosecha, receta en PDF, fotos con diagnóstico por IA, clima antes de aplicar, mapa con ruta de visitas, equipo de ingenieros, historial semanal, búsqueda rápida, mis productos, rotación de ingredientes activos con IA (Gemini), bienvenida al ingeniero y trabajo sin internet con sincronización. Creada por Ing. Rafael Patiño. Instrucciones en `asistente/README.md`.
 
 ## FertiLab (intérprete de análisis de suelo y foliar)
-Aplicación en `fertilab/`: control de calidad del análisis, interpretación del suelo y del foliar, cal y yeso, necesidad de nutrientes, programa con productos en sacos y por planta, diagnóstico integrado y foliares de corrección para 28 cultivos. Creada por Ing. Agr. Rafael Patiño. Instrucciones en `fertilab/README.md`.
+Aplicación en `fertilab/`: carga del PDF o foto del análisis (lectura automática), control de calidad del análisis, interpretación del suelo y del foliar, cal y yeso, necesidad de nutrientes, programa con productos en sacos y por planta, diagnóstico integrado, foliares de corrección y plan de manejo nutricional con calendario e índice de fertilidad para 28 cultivos. Creada por Ing. Agr. Rafael Patiño. Instrucciones en `fertilab/README.md`.
 
 ## Estructura
 - `assets/productos/` — imagen de cada envase (`.webp`); `assets/productos/mini/` — versión liviana para el catálogo.

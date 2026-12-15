@@ -144,7 +144,7 @@ export function enmiendas({ s, c, d, op }, interp) {
     const tRed = Math.round(t * 10) / 10;
     const partes = tRed > 3 ? Math.ceil(tRed / 3) : 1;
     out.push({ tipo: 'cal', producto: elegida.nombre, tha: tRed, total: r1(tRed * d.area), sacos: Math.ceil((tRed * 1000) / 50), aporte: { Ca: tRed * 1000 * elegida.Ca / 100, Mg: tRed * 1000 * elegida.Mg / 100 },
-      cuando: `Al voleo e incorporada ${c.perenne ? 'en la zona de raíces (corona o calle), sin enterrar profundo' : 'con la preparación del suelo'}, 30 a 60 días antes de fertilizar. ${partes > 1 ? `Dividir en ${partes} aplicaciones (máximo 3 t/ha cada una) separadas 4 a 6 meses.` : ''} No mezclar con urea ni con fertilizantes amoniacales (pérdida de N).`,
+      cuando: [`Al voleo e incorporada ${c.perenne ? 'en la zona de raíces (corona o calle), sin enterrar profundo' : 'con la preparación del suelo'}, 30 a 60 días antes de fertilizar.`, partes > 1 ? `Dividir en ${partes} aplicaciones (máximo 3 t/ha cada una) separadas 4 a 6 meses.` : '', 'No mezclar con urea ni con fertilizantes amoniacales (pérdida de N).'].filter(Boolean).join(' '),
       porque: `${metodo}. ${elegida.nombre} con PRNT ${elegida.prnt}%.${elegida === CALES.dolomita ? ' Se eligió dolomita porque el Mg está bajo o la relación Ca/Mg es alta.' : ''}` });
   }
   if (interp.psi != null && interp.psi > 10) {
@@ -392,6 +392,87 @@ export function programaFoliar(ctx, sueloI, foliarI) {
   return lista;
 }
 
+
+/* ---------- Índice de fertilidad FertiLab (0–100) y factor más limitante (ley del mínimo) ---------- */
+const PUNTAJE_NIVEL = [25, 60, 100, 90, 70];
+export function indiceFertilidad({ s, c }, suelo) {
+  const comp = [];
+  const add = (nombre, puntaje, peso) => comp.push({ nombre, puntaje: Math.round(lim(puntaje, 0, 100)), peso });
+  if (s.ph != null) add('pH', 100 - 50 * Math.max(0, c.ph[0] - s.ph, s.ph - c.ph[1]), 2);
+  if (suelo.satAl != null) add('Aluminio', suelo.satAl > c.alMax ? 100 - 2.5 * (suelo.satAl - c.alMax) : 100, 1.5);
+  const pesos = { mo: 1, p: 1.5, k: 1.5, ca: 1, mg: 1, s: 0.5, zn: 0.5, b: 0.5, cu: 0.3, mn: 0.3, fe: 0.3 };
+  for (const f of suelo.filas) {
+    if (pesos[f.clave] == null || f.nivel == null) continue;
+    const pt = f.clave === 'mo' ? [40, 70, 100, 100, 90][f.nivel] : PUNTAJE_NIVEL[f.nivel];
+    add(f.nombre.replace(/ \(.+\)/, ''), pt, pesos[f.clave]);
+  }
+  if (s.ce != null && c.ce) add('Salinidad', 100 - Math.max(0, c.ce[1] * (s.ce - c.ce[0])), 1);
+  if (suelo.psi != null) add('Sodio', suelo.psi > 15 ? 30 : suelo.psi > 7 ? 70 : 100, 1);
+  for (const r of suelo.relaciones) add(`Relación ${r.nombre}`, r.estado === 'Adecuado' ? 100 : 65, 0.5);
+  if (comp.length < 3) return null;
+  const pt = comp.reduce((t, x) => t + x.puntaje * x.peso, 0) / comp.reduce((t, x) => t + x.peso, 0);
+  const minimo = [...comp].sort((a, b) => a.puntaje - b.puntaje)[0];
+  const v = Math.round(pt);
+  return { valor: v, clase: v >= 85 ? 'Alta' : v >= 70 ? 'Media-alta' : v >= 50 ? 'Media' : v >= 30 ? 'Baja' : 'Muy baja', limitante: minimo.puntaje < 90 ? minimo : null, componentes: comp };
+}
+
+/* ---------- Metas medibles para el próximo análisis ---------- */
+export function metas({ s, c, d }, suelo, foliar) {
+  const P = PERFILES[d.metodo];
+  const out = [];
+  const coma = (x) => String(x).replace('.', ',');
+  if (s.ph != null && s.ph < c.ph[0]) out.push({ que: 'pH', hoy: coma(s.ph), meta: `≥ ${coma(c.ph[0])}` });
+  if (s.ph != null && s.ph > c.ph[1]) out.push({ que: 'pH', hoy: coma(s.ph), meta: `≤ ${coma(c.ph[1])} (alrededor de la raíz)` });
+  if (suelo.satAl != null && suelo.satAl > c.alMax) out.push({ que: 'Saturación de aluminio', hoy: `${coma(suelo.satAl)}%`, meta: `< ${c.alMax}%` });
+  const u = { p: 'ppm', s: 'ppm', k: 'cmol/kg', ca: 'cmol/kg', mg: 'cmol/kg', zn: 'ppm', cu: 'ppm', fe: 'ppm', mn: 'ppm', b: 'ppm' };
+  for (const f of suelo.filas) if (u[f.clave] && f.nivel != null && f.nivel <= 1) out.push({ que: f.nombre, hoy: `${coma(f.valor)} ${f.unidad}`, meta: `≥ ${coma(P[f.clave][1])} ${u[f.clave]} (nivel medio)` });
+  for (const r of suelo.relaciones) if (r.estado !== 'Adecuado') out.push({ que: `Relación ${r.nombre}`, hoy: coma(r.valor), meta: r.ideal.replace('–', ' a ') });
+  if (suelo.psi != null && suelo.psi > 7) out.push({ que: 'Sodio intercambiable (PSI)', hoy: `${coma(suelo.psi)}%`, meta: '< 7%' });
+  if (s.ce != null && c.ce && s.ce > c.ce[0]) out.push({ que: 'Conductividad eléctrica', hoy: `${coma(s.ce)} dS/m`, meta: `< ${coma(c.ce[0])} dS/m` });
+  for (const h of foliar.limitantes) out.push({ que: `${h.nombre} en hoja`, hoy: `${coma(h.valor)} ${h.unidad}`, meta: `${coma(h.rango[0])} a ${coma(h.rango[1])} ${h.unidad}` });
+  return out;
+}
+
+/* ---------- Plan de manejo nutricional: calendario con fechas ---------- */
+const sumar = (iso, dias) => { const t = new Date(`${iso}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + Math.round(dias)); return t.toISOString().slice(0, 10); };
+export function calendario(ctx, { enm, plan, foliares, micros }) {
+  const { c, d } = ctx;
+  const inicio = /^\d{4}-\d{2}-\d{2}$/.test(d.inicio || '') ? d.inicio : /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '') ? sumar(d.fecha, 30) : new Date().toISOString().slice(0, 10);
+  const ev = [];
+  const e = (dias, tipo, titulo, detalle = []) => ev.push({ dias, fecha: sumar(inicio, dias), tipo, titulo, detalle });
+  const ciclo = c.perenne ? 365 : (c.ciclo || 120);
+  for (const x of enm.lista) {
+    if (x.tipo === 'cal') e(c.perenne ? -30 : -45, 'enmienda', `Encalado: ${String(x.tha).replace('.', ',')} t/ha de ${x.producto.toLowerCase()}`, [x.cuando]);
+    if (x.tipo === 'yeso') e(c.perenne ? -20 : -30, 'enmienda', `Yeso agrícola: ${String(x.tha).replace('.', ',')} t/ha`, [x.cuando]);
+    if (x.tipo === 'nota') e(-15, 'enmienda', x.producto, [x.cuando]);
+  }
+  const dias = c.fr.map((a) => a.d ?? 0);
+  plan.forEach((a, i) => {
+    const di = dias[i] ?? (dias[dias.length - 1] + 15);
+    const det = a.items.map((it) => `${it.nombre}: ${it.kg} kg/ha${it.gPlanta != null ? ` (${it.gPlanta} g/planta)` : ''}`);
+    if (i === 0 && micros.length) det.push(...micros.map((m) => `${m.nombre}: ${m.kg} kg/ha`));
+    e(di, 'suelo', `Fertilización ${i + 1}: ${a.etapa}`, det);
+  });
+  if (c.fr === undefined || c.id === 'pasto') e(40, 'suelo', 'Repetir la misma dosis después de cada pastoreo', ['Ajustar a la frecuencia real de pastoreo (30–45 días).']);
+  // Foliares: se reparten desde el día 20 (anuales) o 15 (perennes); el calcio nunca va con sulfatos ni fosfatos
+  const ini = c.perenne ? 15 : 20;
+  const porDia = new Map();
+  for (const f of foliares) {
+    const n = /3 aplic/.test(f.apps) ? 3 : /1–2/.test(f.apps) ? 2 : 2;
+    const paso = /10–15/.test(f.apps) ? 12 : 18;
+    for (let k = 0; k < n; k++) {
+      const dd = Math.min(ini + k * paso + (f.n === 'Ca' ? 3 : 0), ciclo - 15);
+      if (!porDia.has(dd)) porDia.set(dd, []);
+      porDia.get(dd).push(`${f.nombre}: ${f.prod.split(' (')[0]} ${f.dosis}`);
+    }
+  }
+  for (const [dd, lista] of [...porDia].sort((a, b) => a[0] - b[0])) e(dd, 'foliar', `Aplicación foliar (${lista.length} nutriente${lista.length > 1 ? 's' : ''})`, lista);
+  e(c.perenne ? 150 : Math.round(ciclo * 0.45), 'monitoreo', 'Muestreo foliar de control', [c.hoja, 'Ingrese el resultado en FertiLab para ver si el plan está funcionando.']);
+  if (enm.lista.some((x) => x.tipo === 'cal')) e(c.perenne ? 150 : 90, 'monitoreo', 'Verificar pH y aluminio después del encalado', ['Muestra de suelo 0–20 cm en 3 a 5 puntos.']);
+  e(c.perenne ? 365 : ciclo + 15, 'monitoreo', 'Nuevo análisis de suelo', [c.perenne ? 'Mismo lote, misma época y profundidad que este análisis.' : 'Después de la cosecha y antes de la próxima siembra.']);
+  return { inicio, eventos: ev.sort((a, b) => a.dias - b.dias) };
+}
+
 /* ---------- Análisis completo ---------- */
 export function analizar(entrada) {
   const ctx = normalizar(entrada);
@@ -406,12 +487,15 @@ export function analizar(entrada) {
   const plan = fraccionar(formula, ctx, suelo.textura);
   const integrado = hayFoliar ? integrar(suelo, foliar) : [];
   const foliares = programaFoliar(ctx, suelo, foliar);
-  const resumen = resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros });
-  return { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen };
+  const indice = indiceFertilidad(ctx, suelo);
+  const resumen = resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice });
+  const cal = calendario(ctx, { enm, plan, foliares, micros });
+  return { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal };
 }
 
-function resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros }) {
+function resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice }) {
   const pts = [];
+  if (indice) pts.push(`Índice de fertilidad FertiLab: ${indice.valor}/100 (${indice.clase.toLowerCase()})${indice.limitante ? `; el factor que más limita es ${indice.limitante.nombre.toLowerCase()}` : ''}.`);
   const errores = calidad.filter((x) => x.tipo === 'error').length;
   if (errores) pts.push(`⚠️ Corregir ${errores} dato(s) dudoso(s) antes de usar esta recomendación.`);
   const lim = suelo.filas.filter((x) => x.nivel != null && x.nivel <= 1 && !['al', 'na', 'ce', 'ph', 'cice'].includes(x.clave)).map((x) => x.nombre.replace(/ \(.+\)/, ''));
@@ -419,9 +503,9 @@ function resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, mi
   if (suelo.satAl != null && suelo.satAl > ctx.c.alMax) pts.push(`Aluminio tóxico: ${suelo.satAl}% de saturación (tolera ${ctx.c.alMax}%).`);
   if (lim.length) pts.push(`Suelo bajo en: ${lim.join(', ')}.`);
   const cal = enm.lista.find((e) => e.tipo === 'cal');
-  if (cal) pts.push(`Encalar con ${cal.tha} t/ha de ${cal.producto.toLowerCase()}.`);
+  if (cal) pts.push(`Encalar con ${String(cal.tha).replace('.', ',')} t/ha de ${cal.producto.toLowerCase()}.`);
   const yeso = enm.lista.find((e) => e.tipo === 'yeso');
-  if (yeso) pts.push(`Aplicar ${yeso.tha} t/ha de yeso agrícola.`);
+  if (yeso) pts.push(`Aplicar ${String(yeso.tha).replace('.', ',')} t/ha de yeso agrícola.`);
   const k = nec.kg;
   pts.push(`Necesidad: ${k.N} N – ${k.P} P₂O₅ – ${k.K} K₂O – ${k.Mg} MgO – ${k.Ca} CaO – ${k.S} S (kg/ha) para ${ctx.d.rend} ${ctx.c.unidad}.`);
   if (micros.length) pts.push(`Micronutrientes al suelo: ${micros.map((m) => `${m.kg} kg/ha de ${m.nombre.split(' (')[0].toLowerCase()}`).join(', ')}.`);
