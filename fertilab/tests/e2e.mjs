@@ -1,6 +1,10 @@
 /* Prueba de punta a punta en navegador.
    Uso: python3 -m http.server 8766 --directory ..   y luego   node tests/e2e.mjs [carpeta-capturas] */
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE || 'http://localhost:8766/fertilab/';
 const out = process.argv[2];
@@ -82,6 +86,22 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   await page.click('#usar');
   await page.getByRole('tab', { name: /foliar/ }).waitFor();
   if (await page.inputValue('#f-Zn') !== '12') throw new Error('No pasó el valor leído por IA al formulario');
+  // Papa: potasio escrito en ppm sin marcar la unidad (antes salía «dudoso»), labores, sanidad y PDF
+  const PAPA = { id: 'papa1', creado: '2026-12-15T10:00:00Z', entrada: { datos: { agricultor: 'Luis Chicaiza', finca: 'San José', lote: 'Lote 2', cultivo: 'papa', variedad: 'Superchola', rend: 35, area: 2, pais: 'Ecuador', fecha: '2026-12-01', inicio: '2027-01-10', metodo: 'olsen', tipoSuelo: 'andisol' }, suelo: { ph: '5,3', mo: '7', p: '14', k: '120', ca: '4,2', mg: '0,8', al: '0,5' }, foliar: {}, unidades: {}, opciones: {} } };
+  await page.evaluate((r) => localStorage.setItem('fertilab.analisis', JSON.stringify([r])), PAPA);
+  await page.goto(`${BASE}#/informe/papa1`);
+  await page.getByRole('heading', { name: 'Sanidad y desinfección de semilla' }).waitFor();
+  const tp = await page.textContent('main');
+  for (const x of ['Retape (30 días)', 'Alzada de tierra (60 días', 'Aporque (120 días', 'día 120', 'Corregido automáticamente: Potasio 120', 'Sarna polvosa', 'Spongospora subterranea', 'Rhizoctonia', 'Nematodos', 'Polilla guatemalteca', 'Fluazinam', 'Luffy', 'Lorfos', 'Incipio', 'Sanidad: Desinfección de semilla']) if (!tp.includes(x)) throw new Error(`Falta en el informe de papa: ${x}`);
+  if (/Antes de aplicar, revise|dato\(s\) dudoso/i.test(tp) || await page.locator('.avisos li.error').count()) throw new Error('El informe de papa sigue marcando datos dudosos');
+  if (out) await page.locator('h2#sanidad').screenshot({ path: `${out}/sanidad-tit-${tag}.png` });
+  if (out) await page.locator('.tarjeta.san').first().screenshot({ path: `${out}/sanidad-${tag}.png` });
+  const [descarga] = await Promise.all([page.waitForEvent('download'), page.click('#pdf')]);
+  if (!/^FertiLab_Papa_Lote-2_2026-12-01\.pdf$/.test(descarga.suggestedFilename())) throw new Error(`Nombre de PDF: ${descarga.suggestedFilename()}`);
+  const dir = mkdtempSync(join(tmpdir(), 'fl-')); const ruta = join(dir, 'plan.pdf'); await descarga.saveAs(ruta);
+  if (out) writeFileSync(`${out}/plan-papa-${tag}.pdf`, await (await import('node:fs/promises')).readFile(ruta));
+  const tpdf = execFileSync('pdftotext', ['-layout', ruta, '-'], { encoding: 'utf8' });
+  for (const x of ['FertiLab', 'Creada por Ing. Agr. Rafael Patiño', 'Luis Chicaiza', 'Plan de fertilización por labor', 'Retape (30 días)', 'Alzada de tierra', 'Aporque (120 días', 'Desinfección de semilla', 'Fluazinam', 'Agro Biolquim', 'Polilla guatemalteca', 'Calendario del plan', 'Recibí conforme', 'P2O5']) if (!tpdf.includes(x)) throw new Error(`Falta en el PDF: ${x}`);
   await ctx.close();
 }
 await browser.close();

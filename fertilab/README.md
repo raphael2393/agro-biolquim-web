@@ -12,7 +12,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 | Paso | Detalle |
 |---|---|
 | Carga del reporte | Suba el **PDF del laboratorio**: se lee en el equipo, sin internet (pdf.js), reconociendo filas o tablas, unidades (ppm, meq/100 g, %, g/kg, µS/cm, P₂O₅, carbono orgánico), método, agricultor, finca, lote, fecha y cultivo. Para **fotos o PDF escaneados** se usa IA (Gemini, la misma clave de AgroControl, en *Ajustes*). Entiende reportes en filas, en tablas, en formato vertical y con **varias muestras en columnas** (se elige la muestra). Siempre se muestra una tabla para revisar y corregir antes de interpretar. |
-| Control de calidad | Detecta bases en ppm leídas como cmol/kg, foliar en g/kg en vez de %, micronutrientes en %, texturas que no suman 100, CICE menor que las bases, Al con pH alto, y avisa lo que falta pedir (Al, CE, bases). |
+| Control de calidad | **Corrige solo** (y avisa) las bases en ppm leídas como cmol/kg, el foliar en g/kg en vez de % y los micronutrientes en %; detecta texturas que no suman 100, CICE menor que las bases, Al con pH alto, y avisa lo que falta pedir (Al, CE, bases). |
 | Suelo | Niveles (muy bajo a muy alto) según el método del laboratorio: Olsen modificado (Ecuador) o Bray II / Mehlich 3 + DTPA (Colombia). pH frente al óptimo del cultivo, saturación de Al frente a su tolerancia, saturación de bases, PSI, CE con pérdida de rendimiento (Maas y Hoffman), clase textural USDA y relaciones Ca/Mg, Mg/K y (Ca+Mg)/K. |
 | Enmiendas | Cal por el método de Cochrane (con PRNT del material, profundidad y densidad aparente; dolomita si falta Mg), yeso para suelos sódicos o con Ca bajo, azufre en suelos alcalinos. |
 | Necesidad | N, P₂O₅, K₂O, MgO, CaO y S en kg/ha según el cultivo, el rendimiento meta, el nivel del suelo, la materia orgánica, el andisol, el pH y el foliar. Cada dosis explica cómo se calculó. |
@@ -25,7 +25,9 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/f
 | Complemento Agro Biolquim | Según el diagnóstico (MO baja, P fijado, Al tóxico, problema de absorción, micronutrientes, P-K en llenado, salinidad) recomienda hasta 5 productos Agro Biolquim con su motivo, dosis, enlace a la ficha y pedido por WhatsApp al número del país. Reglas en `js/agrobiolquim.js`. |
 | Mejores moléculas del mercado | Selector «Químicos ecuatorianos / Químicos colombianos»: para cada necesidad (encalado, materia orgánica, N, P, K, Mg, Ca, S y cada foliar) hasta 3 moléculas ordenadas por eficiencia, con ventajas, cuidados y ejemplos comerciales. Datos en `js/mercado.js`. Las fórmulas completas también cambian según el país. |
 | Evolución del lote | Con «Nuevo análisis de este lote», el informe compara hasta 5 análisis del mismo agricultor y lote (pH, Al, MO, P, K, Ca, Mg, S, Zn, B e índice) y dice si cada uno mejora o empeora frente al óptimo del cultivo. |
-| Informe | Imprimir o guardar en PDF, resumen por WhatsApp, historial, duplicar para otro lote, respaldo. |
+| Papa por labores | Fertilización en siembra, retape (30 días), alzada de tierra (60 días) y aporque (120 días), con fecha de cada labor. |
+| Sanidad y desinfección de semilla (papa) | Programa por labor contra sarna polvosa (*Spongospora*), rizoctoniasis, nematodos y polilla guatemalteca (*Tecia solanivora*): productos Agro Biolquim con su dosis y las mejores moléculas del mercado de Ecuador o Colombia, marcando la mejor opción. Datos en `js/sanidad.js`. |
+| Informe | **PDF del plan descargable** (generado en el teléfono con jsPDF, sin internet) y botón para compartirlo por WhatsApp, imprimir, resumen por WhatsApp, historial, duplicar para otro lote, respaldo. |
 
 28 cultivos con datos propios y una opción «Otro cultivo». Los datos están en `js/cultivos.js`; los rangos y fertilizantes en `js/rangos.js`; el cálculo en `js/motor.js`; la lectura de reportes en `js/lector.js` y `js/ia.js`. pdf.js (Mozilla, Apache-2.0) está en `vendor/pdfjs/`.
 

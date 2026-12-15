@@ -172,3 +172,10 @@ details summary { cursor: pointer; color: var(--verde-700); font-weight: 600; ma
   .precio { border: 0; width: auto; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Sanidad por labor */
+.crono > li.ev-sanidad::before { background: #6a1b9a; }
+.det-lista { margin: 0; padding-left: 1rem; font-size: .84rem; color: var(--tinta-2); }
+.tarjeta.san { border-left: 4px solid #6a1b9a; }
+.tarjeta.san > ul { margin: .3rem 0 .6rem; padding-left: 1.1rem; font-size: .92rem; }
+tr.fila-abq td:first-child { color: var(--verde-700, #1b5e20); }

@@ -4,6 +4,7 @@ import { analizar } from './motor.js';
 import { FERT, NUTRIENTES } from './rangos.js';
 import { leerTexto, agruparLineas, desdeIA, aEntrada, nombreParam } from './lector.js';
 import { WHATSAPP } from './agrobiolquim.js';
+import { crearPDF, nombreArchivo } from './pdf.js';
 import { leerConIA, claveIA, guardarClaveIA, modeloIA, guardarModeloIA } from './ia.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -15,6 +16,7 @@ const K_AN = 'fertilab.analisis', K_BOR = 'fertilab.borrador', K_PRE = 'fertilab
 const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const analisis = () => leer(K_AN, []);
+const sumarDias = (iso, n) => { const f = new Date(`${iso}T12:00:00Z`); f.setUTCDate(f.getUTCDate() + n); return f.toISOString().slice(0, 10); };
 const hoy = () => new Date().toISOString().slice(0, 10);
 function toast(t) { const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: t }); $('#toasts').append(el); setTimeout(() => el.remove(), 3200); }
 
@@ -338,7 +340,7 @@ function informe(id) {
     <dl><dt>Agricultor</dt><dd>${esc(d.agricultor || '—')}</dd><dt>Finca / lote</dt><dd>${esc([d.finca, d.lote].filter(Boolean).join(' · ') || '—')}</dd>
     <dt>Cultivo</dt><dd>${esc(nomCultivo)}${d.variedad ? ` (${esc(d.variedad)})` : ''}</dd><dt>Meta</dt><dd>${nf(d.rend, 1)} ${esc(c.unidad)} · ${nf(area, 2)} ha</dd>
     <dt>Análisis</dt><dd>${esc(d.fecha || '')} ${esc(d.laboratorio || '')}</dd></dl></div>`);
-  secc.push(`<div class="acciones no-imp"><button class="btn primario" id="imprimir">🖨️ Imprimir o guardar PDF</button><button class="btn" id="wa">Enviar resumen por WhatsApp</button><a class="btn" href="#/editar/${id}">Editar datos</a><button class="btn" id="seguimiento">Nuevo análisis de este lote</button><button class="btn" id="duplicar">Duplicar para otro lote</button></div>`);
+  secc.push(`<div class="acciones no-imp"><button class="btn primario" id="pdf">📄 Descargar PDF del plan</button><button class="btn" id="pdf-compartir" hidden>📤 Compartir PDF</button><button class="btn" id="imprimir">🖨️ Imprimir</button><button class="btn" id="wa">Enviar resumen por WhatsApp</button><a class="btn" href="#/editar/${id}">Editar datos</a><button class="btn" id="seguimiento">Nuevo análisis de este lote</button><button class="btn" id="duplicar">Duplicar para otro lote</button></div>`);
   secc.push(`<section class="resumen"><b>Resumen del ingeniero</b><ul>${R.resumen.map((p) => `<li>${esc(p)}</li>`).join('')}</ul><a class="no-imp" href="#plan" id="ir-plan">Ver el plan de manejo nutricional con fechas ↓</a></section>`);
 
   if (R.calidad.length) {
@@ -385,7 +387,7 @@ function informe(id) {
 
   // Fraccionamiento
   secc.push(`<h3>Reparto por etapa${d.dens ? ` (${nf(d.dens)} plantas/ha)` : ''}</h3>`);
-  secc.push(R.plan.map((a, i) => `<div class="tarjeta aplic"><b>Aplicación ${i + 1}: ${esc(a.etapa)}</b> <span class="muted">· ${nf(a.total)} kg/ha · ${nf((a.total * area) / 50, 1)} sacos para el lote${a.gPlanta != null ? ` · <b>${nf(a.gPlanta)} g/planta</b>` : ''}</span>
+  secc.push(R.plan.map((a, i) => `<div class="tarjeta aplic"><b>Aplicación ${i + 1}: ${esc(a.etapa)}</b> <span class="muted">${a.dia != null ? `· día ${a.dia} ` : ''}· ${nf(a.total)} kg/ha · ${nf((a.total * area) / 50, 1)} sacos para el lote${a.gPlanta != null ? ` · <b>${nf(a.gPlanta)} g/planta</b>` : ''}</span>
     ${a.items.length ? tabla(['Producto', '#kg/ha', '#kg para el lote', ...(d.dens ? ['#g/planta'] : [])], a.items.map((it) => `<tr><td>${esc(it.nombre)}</td><td class="num">${nf(it.kg)}</td><td class="num">${nf(it.kg * area)}</td>${d.dens ? `<td class="num">${nf(it.gPlanta)}</td>` : ''}</tr>`)) : '<p class="muted">Sin productos en esta etapa.</p>'}</div>`).join(''));
   secc.push(`<p class="nota">Mezcle solo productos compatibles (no junte nitrato de calcio con sulfatos ni fosfatos; no mezcle urea con cal). Aplique con el suelo húmedo y tape o incorpore la urea. ${esc(c.notas || '')}</p>`);
 
@@ -417,6 +419,21 @@ function informe(id) {
       ${Mk.grupos.length ? tabla(['Necesidad', 'Puesto', 'Molécula', 'Por qué', 'Ejemplo comercial'], Mk.grupos.flatMap((g) => g.opciones.map((o, i) => `<tr>${i === 0 ? `<td rowspan="${g.opciones.length}"><b>${esc(g.titulo)}</b><span class="det">${esc(g.motivo)}</span></td>` : ''}<td class="num">${o.puesto === 1 ? '🥇' : o.puesto === 2 ? '🥈' : '🥉'}</td><td><b>${esc(o.molecula)}</b></td><td>${esc(o.ventaja)}${o.cuidado ? `<span class="det">Cuidado: ${esc(o.cuidado)}</span>` : ''}</td><td>${esc(o.ejemplo || 'Genérico (varias marcas)')}</td></tr>`))) : '<p class="tarjeta">No hay necesidades que corregir con productos.</p>'}`);
   }
 
+  // Sanidad por labor (papa): desinfección de semilla y control de plagas y enfermedades
+  if (R.sanidad) {
+    const S = R.sanidad;
+    const fl = (dd) => new Date(`${sumarDias(R.calendario.inicio, dd)}T12:00:00`).toLocaleDateString('es-EC', { day: 'numeric', month: 'short' });
+    secc.push(`<h2 id="sanidad">Sanidad y desinfección de semilla</h2>
+      <p class="muted">${S.bandera} Programa por labor con productos <b>Agro Biolquim</b> y las <b>mejores moléculas del mercado de ${esc(S.pais)}</b> (cambie el país con los botones de «Mejores moléculas del mercado»).</p>
+      ${tabla(['Plaga o enfermedad', 'Lo mejor para controlarla', 'Claves de manejo'], S.plagas.map((p) => `<tr><td><b>${esc(p.nombre)}</b><span class="det"><i>${esc(p.cientifico)}</i></span></td><td><b>${esc(p.mejor)}</b></td><td><ul class="det-lista">${p.claves.map((k) => `<li>${esc(k)}</li>`).join('')}</ul></td></tr>`))}
+      ${S.etapas.map((et) => `<div class="tarjeta aplic san"><b>🛡️ ${esc(et.labor)}</b> <span class="muted">${et.d != null ? `· día ${et.d} · ${fl(et.d)}` : ''}</span><p class="muted">${esc(et.objetivo)}</p>
+        <ul>${et.practicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${tabla(['Origen', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], [
+          ...et.abq.map((x) => `<tr class="fila-abq"><td><b>Agro Biolquim</b></td><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombre)}</b></a><span class="det">${esc(x.ia)}</span></td><td>${esc(x.uso)}</td><td>${esc(x.dosis)}</td></tr>`),
+          ...et.quimicos.map((x) => `<tr><td>${S.bandera} Mercado${x.mejor ? ' <span class="etq n2">la mejor</span>' : ''}</td><td><b>${esc(x.m)}</b></td><td>${esc(x.uso)}</td><td>${esc(x.ej)}${x.id === 'feromona' ? '' : '<span class="det">Dosis de la etiqueta</span>'}</td></tr>`)])}</div>`).join('')}
+      <p class="nota">${esc(S.nota)}</p>`);
+  }
+
   // Complemento Agro Biolquim
   if (R.complementos.length) {
     const pais = d.pais === 'Colombia' ? 'Colombia' : 'Ecuador';
@@ -438,7 +455,7 @@ function informe(id) {
     secc.push(`<details class="no-imp"><summary>Ver cómo se calculó el índice</summary>${tabla(['Componente', '#Puntaje', '#Peso'], [...I.componentes].sort((a, b) => a.puntaje - b.puntaje).map((x) => `<tr><td>${esc(x.nombre)}</td><td class="num">${x.puntaje}</td><td class="num">${String(x.peso).replace('.', ',')}</td></tr>`))}</details>`);
   }
   const C = R.calendario;
-  const ICO = { enmienda: '🪨', suelo: '🌱', foliar: '💧', monitoreo: '🔬' };
+  const ICO = { enmienda: '🪨', suelo: '🌱', foliar: '💧', monitoreo: '🔬', sanidad: '🛡️' };
   const fLarga = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('es-EC', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   secc.push(`<h3>Calendario${d.inicio ? '' : ' (inicio supuesto: 30 días después del análisis; ponga la fecha real en «Editar datos»)'}</h3><p class="muted">Día 0 = ${fLarga(C.inicio)} (siembra o inicio del programa).</p>
     <ol class="crono">${C.eventos.map((ev) => `<li class="ev-${ev.tipo}"><div class="ev-fecha"><b>${fLarga(ev.fecha)}</b><span>día ${ev.dias > 0 ? '+' : ''}${ev.dias}</span></div><div><b>${ICO[ev.tipo]} ${esc(ev.titulo)}</b>${ev.detalle.length ? `<ul>${ev.detalle.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div></li>`).join('')}</ol>
@@ -462,6 +479,20 @@ function informe(id) {
   $$('[data-precio]').forEach((i) => i.addEventListener('input', () => { precios[i.dataset.precio] = i.value; guardar(K_PRE, precios); recalcular(); }));
   recalcular();
   $('#imprimir').addEventListener('click', () => print());
+  const hacerPDF = async (boton) => {
+    const txt = boton.textContent; boton.disabled = true; boton.textContent = 'Preparando PDF…';
+    try { return await crearPDF(R, { todos }); } catch (err) { toast(`No se pudo crear el PDF: ${err.message}`); return null; } finally { boton.disabled = false; boton.textContent = txt; }
+  };
+  $('#pdf').addEventListener('click', async (ev) => { const doc = await hacerPDF(ev.currentTarget); if (doc) { doc.save(nombreArchivo(R)); toast('PDF descargado: búsquelo en «Descargas».'); } });
+  const compartir = $('#pdf-compartir');
+  if (navigator.canShare?.({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })) {
+    compartir.hidden = false;
+    compartir.addEventListener('click', async (ev) => {
+      const doc = await hacerPDF(ev.currentTarget); if (!doc) return;
+      const archivo = new File([doc.output('blob')], nombreArchivo(R), { type: 'application/pdf' });
+      try { await navigator.share({ files: [archivo], title: `Plan FertiLab — ${nomCultivo}` }); } catch (err) { if (err.name !== 'AbortError') doc.save(archivo.name); }
+    });
+  }
   $$('[data-pais]').forEach((b) => b.addEventListener('click', () => {
     const lista = analisis(); const a = lista.find((x) => x.id === id); a.entrada.datos.pais = b.dataset.pais; guardar(K_AN, lista);
     informe(id); $('#mercado').scrollIntoView();

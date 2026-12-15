@@ -36,10 +36,36 @@ test('sin cal cuando el Al está dentro de lo tolerado', () => {
   assert.equal(r.enmiendas.lista.filter((e) => e.tipo === 'cal').length, 0);
 });
 
-test('detecta unidades confundidas', () => {
+test('corrige solas las unidades confundidas y avisa (ya no deja el análisis como dudoso)', () => {
   const r = analizar(base({ ph: 6, k: 150, ca: 5, mg: 1 }, { foliar: { N: 32, Zn: 0.002 } }));
-  const err = r.calidad.filter((a) => a.tipo === 'error').map((a) => a.texto).join(' ');
-  assert.match(err, /Potasio/); assert.match(err, /g\/kg/); assert.match(err, /Zinc/);
+  assert.equal(r.calidad.filter((a) => a.tipo === 'error').length, 0);
+  const av = r.calidad.filter((a) => a.tipo === 'aviso').map((a) => a.texto).join(' ');
+  assert.match(av, /Potasio 150 venía en ppm/); assert.match(av, /g\/kg/); assert.match(av, /Zinc/);
+  assert.equal(r.suelo.filas.find((f) => f.clave === 'k').valor, 0.38);
+  assert.ok(!r.resumen.some((x) => /dudos|revise/i.test(x)));
+});
+
+test('papa: fertilización por labor (siembra, retape 30 d, alzada de tierra 60 d, aporque 120 d)', () => {
+  const r = analizar({ datos: { cultivo: 'papa', rend: 30, area: 2, pais: 'Ecuador', inicio: '2027-01-10' }, suelo: { ph: 5.4, mo: 6, p: 10, k: 0.2, ca: 4, mg: 0.9, al: 0.4 }, foliar: {} });
+  assert.deepEqual(r.plan.map((a) => a.dia), [0, 30, 60, 120]);
+  assert.match(r.plan[1].etapa, /Retape/); assert.match(r.plan[2].etapa, /Alzada de tierra/); assert.match(r.plan[3].etapa, /Aporque/);
+  const ev = r.calendario.eventos.filter((e) => e.tipo === 'suelo');
+  assert.deepEqual(ev.map((e) => e.fecha), ['2027-01-10', '2027-02-09', '2027-03-11', '2027-05-10']);
+});
+
+test('papa: sanidad con desinfección de semilla, productos Agro Biolquim y moléculas por país', () => {
+  const datos = { cultivo: 'papa', rend: 30, area: 1, inicio: '2027-01-10' };
+  const ec = analizar({ datos: { ...datos, pais: 'Ecuador' }, suelo: { ph: 5.5 }, foliar: {} }).sanidad;
+  const co = analizar({ datos: { ...datos, pais: 'Colombia' }, suelo: { ph: 5.5 }, foliar: {} }).sanidad;
+  assert.deepEqual(ec.plagas.map((p) => p.id), ['spongospora', 'rhizoctonia', 'nematodos', 'tecia']);
+  assert.match(ec.etapas[0].labor, /Desinfección de semilla/);
+  const todo = JSON.stringify(ec);
+  for (const m of ['Fluazinam', 'Pencycuron', 'Fluopyram', 'Baculovirus', 'Clorantraniliprol', 'feromona']) assert.ok(todo.includes(m), m);
+  for (const id of ['luffy', 'lorfos', 'incipio', 'rafaga', 'tierra-diatomeas']) assert.ok(ec.etapas.some((e) => e.abq.some((x) => x.id === id)), id);
+  assert.ok(ec.etapas[0].quimicos.find((q) => q.id === 'fluazinam').mejor, 'fluazinam es lo mejor para Spongospora');
+  assert.match(JSON.stringify(co), /Matapol/); assert.match(co.registro, /ICA/); assert.match(ec.registro, /Agrocalidad/);
+  assert.ok(!/carbofurano[^.]*recom/i.test(todo));
+  assert.equal(analizar(base({ ph: 6 })).sanidad, null, 'otros cultivos no muestran el programa de papa');
 });
 
 test('ppm se convierten a cmol/kg', () => {

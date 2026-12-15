@@ -3,6 +3,7 @@ import { cultivo as buscarCultivo } from './cultivos.js';
 import { NIVELES, PERFILES, MO, CICE, EQ, nivel, clasePH, claseTextural, grupoTextura, FERT, FORMULAS, CALES, FOLIAR, NUTRIENTES, ANTAGONISMOS } from './rangos.js';
 import { complementos } from './agrobiolquim.js';
 import { moleculas } from './mercado.js';
+import { sanidad } from './sanidad.js';
 
 const num = (v) => { if (v === '' || v == null) return null; const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -21,19 +22,29 @@ export function normalizar(entrada) {
   const s = {}; const u = entrada.unidades || {};
   for (const [k, v] of Object.entries(entrada.suelo || {})) s[k] = num(v);
   for (const k of ['k', 'ca', 'mg', 'na', 'al']) if (s[k] != null && u[k] === 'ppm') s[k] = s[k] / EQ[k];
+  // Unidades confundidas evidentes: se corrigen solas y se avisa (antes salía «dato dudoso» y la recomendación quedaba en duda)
+  const corr = [];
+  const LIM = { k: [5, 'Potasio'], ca: [60, 'Calcio'], mg: [25, 'Magnesio'], na: [15, 'Sodio'] };
+  for (const [k, [tope, nom]] of Object.entries(LIM)) {
+    if (s[k] != null && s[k] > tope && u[k] !== 'ppm') { const antes = s[k]; s[k] = s[k] / EQ[k]; corr.push(`${nom} ${antes} venía en ppm (mg/kg): se pasó a ${fx(s[k])} cmol/kg.`); }
+  }
   const f = {};
   for (const [k, v] of Object.entries(entrada.foliar || {})) f[k] = num(v);
+  const FGK = { N: 8, P: 1.5, K: 10, Ca: 8 };
+  for (const [k, tope] of Object.entries(FGK)) if (f[k] != null && f[k] > tope) { const antes = f[k]; f[k] = r2(f[k] / 10); corr.push(`${NUTRIENTES[k]} foliar ${antes} venía en g/kg: se pasó a ${String(f[k]).replace('.', ',')}%.`); }
+  for (const m of ['Fe', 'Mn', 'Zn', 'Cu', 'B']) if (f[m] != null && f[m] > 0 && f[m] < 0.5) { const antes = f[m]; f[m] = Math.round(f[m] * 10000); corr.push(`${NUTRIENTES[m]} foliar ${antes} venía en %: se pasó a ${f[m]} mg/kg.`); }
   const rend = num(d.rend) ?? c.ref;
   const area = num(d.area) ?? 1;
   const dens = num(d.dens) ?? c.dens;
   const prof = num(d.prof) ?? (c.perenne ? 30 : 20);
   const necesidadManual = d.cultivo === 'otro' ? { N: num(d.nN), P: num(d.nP), K: num(d.nK) } : null;
-  return { d: { ...d, rend, area, dens, prof, metodo: d.metodo === 'mehlich' ? 'mehlich' : 'olsen' }, c, s, f, op: entrada.opciones || {}, necesidadManual };
+  return { d: { ...d, rend, area, dens, prof, metodo: d.metodo === 'mehlich' ? 'mehlich' : 'olsen' }, c, s, f, op: entrada.opciones || {}, necesidadManual, corr };
 }
 
-export function validar({ s, f, c, d }) {
+export function validar({ s, f, c, d, corr = [] }) {
   const av = [];
   const a = (tipo, texto) => av.push({ tipo, texto });
+  for (const x of corr) a('aviso', `Corregido automáticamente: ${x} Confirme con el reporte del laboratorio.`);
   if (s.ph != null && (s.ph < 3 || s.ph > 10)) a('error', `pH ${s.ph} fuera de lo posible en un suelo agrícola (3 a 10). Revise el dato.`);
   if (s.k != null && s.k > 5) a('error', `Potasio ${r2(s.k)} cmol/kg es demasiado alto: ¿lo copió en ppm (mg/kg)? Elija la unidad «ppm»: 1 cmol/kg de K = 391 ppm.`);
   if (s.ca != null && s.ca > 60) a('error', `Calcio ${r1(s.ca)} cmol/kg es improbable: ¿está en ppm? 1 cmol/kg de Ca = 200 ppm.`);
@@ -335,7 +346,7 @@ export function fraccionar(formula, { c, d }, textura) {
     if (fuenteN) items.push({ id: fuenteN.id, nombre: fuenteN.nombre, kg: (Math.max(0, nMeta - nFijo) * 100) / FERT[fuenteN.id].N });
     const lista = items.filter((it) => it.kg >= 0.5).map((it) => ({ ...it, kg: Math.round(it.kg), gPlanta: d.dens ? Math.round((it.kg * 1000) / d.dens) : null }));
     const total = lista.reduce((t, it) => t + it.kg, 0);
-    return { etapa: a.e, items: lista, total, gPlanta: d.dens ? Math.round((total * 1000) / d.dens) : null, nutr: { N: a.N, P: a.P, K: a.K } };
+    return { etapa: a.e, dia: a.d ?? null, items: lista, total, gPlanta: d.dens ? Math.round((total * 1000) / d.dens) : null, nutr: { N: a.N, P: a.P, K: a.K } };
   });
   return apps;
 }
@@ -462,7 +473,7 @@ export function metas({ s, c, d }, suelo, foliar) {
 
 /* ---------- Plan de manejo nutricional: calendario con fechas ---------- */
 const sumar = (iso, dias) => { const t = new Date(`${iso}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + Math.round(dias)); return t.toISOString().slice(0, 10); };
-export function calendario(ctx, { enm, plan, foliares, micros }) {
+export function calendario(ctx, { enm, plan, foliares, micros, san = null }) {
   const { c, d } = ctx;
   const inicio = /^\d{4}-\d{2}-\d{2}$/.test(d.inicio || '') ? d.inicio : /^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '') ? sumar(d.fecha, 30) : new Date().toISOString().slice(0, 10);
   const ev = [];
@@ -480,6 +491,10 @@ export function calendario(ctx, { enm, plan, foliares, micros }) {
     if (i === 0 && micros.length) det.push(...micros.map((m) => `${m.nombre}: ${m.kg} kg/ha`));
     e(di, 'suelo', `Fertilización ${i + 1}: ${a.etapa}`, det);
   });
+  if (san) for (const et of san.etapas) {
+    const det = [...et.abq.map((x) => `Agro Biolquim · ${x.nombre}: ${x.uso}`), ...et.quimicos.filter((x) => x.mejor).map((x) => `${x.m}: ${x.uso}`)];
+    e(et.d ?? ciclo, 'sanidad', `Sanidad: ${et.labor}`, det);
+  }
   if (c.fr === undefined || c.id === 'pasto') e(40, 'suelo', 'Repetir la misma dosis después de cada pastoreo', ['Ajustar a la frecuencia real de pastoreo (30–45 días).']);
   // Foliares: se reparten desde el día 20 (anuales) o 15 (perennes); el calcio nunca va con sulfatos ni fosfatos
   const ini = c.perenne ? 15 : 20;
@@ -517,10 +532,12 @@ export function analizar(entrada) {
   const alternativas = alternativasFormula(nec.kg, ctx);
   const indice = indiceFertilidad(ctx, suelo);
   const resumen = resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, micros, indice });
-  const cal = calendario(ctx, { enm, plan, foliares, micros });
+  const san = sanidad(ctx, ctx.d.pais);
+  const cal = calendario(ctx, { enm, plan, foliares, micros, san });
   const R = { ctx: { datos: ctx.d, cultivo: { id: ctx.c.id, nombre: ctx.c.nombre, unidad: ctx.c.unidad, ref: ctx.c.ref, hoja: ctx.c.hoja, notas: ctx.c.notas, perenne: ctx.c.perenne } }, calidad, suelo, foliar, enmiendas: enm, necesidad: nec, formula, micros, plan, integrado, foliares, resumen, indice, metas: metas(ctx, suelo, foliar), calendario: cal, alternativas };
   R.complementos = complementos(R, ctx);
   R.mercado = moleculas(R, ctx, ctx.d.pais);
+  R.sanidad = san;
   return R;
 }
 
@@ -528,7 +545,7 @@ function resumir({ ctx, suelo, foliar, enm, nec, formula, integrado, calidad, mi
   const pts = [];
   if (indice) pts.push(`Índice de fertilidad FertiLab: ${indice.valor}/100 (${indice.clase.toLowerCase()})${indice.limitante ? `; el factor que más limita es ${indice.limitante.nombre.toLowerCase()}` : ''}.`);
   const errores = calidad.filter((x) => x.tipo === 'error').length;
-  if (errores) pts.push(`⚠️ Corregir ${errores} dato(s) dudoso(s) antes de usar esta recomendación.`);
+  if (errores) pts.push(`⚠️ Antes de aplicar, revise ${errores === 1 ? 'este dato' : `estos ${errores} datos`} (ver «Control de calidad»): ${calidad.filter((x) => x.tipo === 'error').map((x) => x.texto.split(':')[0].split('. ')[0]).join('; ')}.`);
   const lim = suelo.filas.filter((x) => x.nivel != null && x.nivel <= 1 && !['al', 'na', 'ce', 'ph', 'cice'].includes(x.clave)).map((x) => x.nombre.replace(/ \(.+\)/, ''));
   if (suelo.filas.find((x) => x.clave === 'ph')) pts.push(`pH ${ctx.s.ph} (${suelo.filas.find((x) => x.clave === 'ph').etiqueta.toLowerCase()}).`);
   if (suelo.satAl != null && suelo.satAl > ctx.c.alMax) pts.push(`Aluminio tóxico: ${suelo.satAl}% de saturación (tolera ${ctx.c.alMax}%).`);
