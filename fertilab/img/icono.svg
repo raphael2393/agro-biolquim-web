@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><clipPath id="c"><rect width="512" height="512" rx="112"/></clipPath></defs><g clip-path="url(#c)"><rect width="512" height="512" fill="#0B4A2C"/>
+  <path d="M0 360h512v40H0z" fill="#E3A877"/>
+  <path d="M0 400h512v40H0z" fill="#b97a4a"/>
+  <path d="M0 440h512v72H0z" fill="#7a4a2a"/>
+  <rect y="352" width="512" height="8" fill="#b08424"/>
+  <!-- matraz de laboratorio -->
+  <path d="M206 92h100v18h-14v74l78 136c10 18-3 40-24 40H166c-21 0-34-22-24-40l78-136v-74h-14z" fill="none" stroke="#F6F2E8" stroke-width="18" stroke-linejoin="round"/>
+  <!-- hoja dentro del matraz -->
+  <path d="M256 324c-46-8-62-52-40-96 40 4 66 30 64 74-2 12-10 20-24 22z" fill="#C6E36B"/>
+  <path d="M252 320c4-30-4-56-26-80" fill="none" stroke="#0B4A2C" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="300" cy="236" r="12" fill="#E3A877"/>
+  <circle cx="322" cy="282" r="8" fill="#C6E36B"/>
+</g></svg>

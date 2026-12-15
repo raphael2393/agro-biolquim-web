@@ -1,0 +1,23 @@
+{
+  "id": "/agro-biolquim-web/fertilab/",
+  "name": "FertiLab · Intérprete de análisis de suelo y foliar",
+  "short_name": "FertiLab",
+  "description": "Interpreta análisis de suelo y foliar y recomienda cal, fertilización y foliares por cultivo. Funciona sin internet. Creada por Ing. Agr. Rafael Patiño.",
+  "lang": "es",
+  "start_url": "./?origen=app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B4A2C",
+  "theme_color": "#0B4A2C",
+  "categories": ["productivity", "utilities", "education"],
+  "icons": [
+    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "img/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Nuevo análisis", "url": "./#/nuevo", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Historial", "url": "./#/historial", "icons": [{"src": "img/icon-192.png", "sizes": "192x192"}]}
+  ]
+}

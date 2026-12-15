@@ -1,0 +1,34 @@
+# FertiLab — Intérprete de análisis de suelo y foliar
+
+*Interpreta tu suelo. Nutre con precisión.*
+**Creada por Ing. Agr. Rafael Patiño.**
+
+Aplicación web (celular y computador, en español) que convierte el reporte del laboratorio en una recomendación lista para el campo. Estática, sin compilación, instalable como app y funciona sin internet.
+
+Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/fertilab/`
+
+## Qué hace
+
+| Paso | Detalle |
+|---|---|
+| Control de calidad | Detecta bases en ppm leídas como cmol/kg, foliar en g/kg en vez de %, micronutrientes en %, texturas que no suman 100, CICE menor que las bases, Al con pH alto, y avisa lo que falta pedir (Al, CE, bases). |
+| Suelo | Niveles (muy bajo a muy alto) según el método del laboratorio: Olsen modificado (Ecuador) o Bray II / Mehlich 3 + DTPA (Colombia). pH frente al óptimo del cultivo, saturación de Al frente a su tolerancia, saturación de bases, PSI, CE con pérdida de rendimiento (Maas y Hoffman), clase textural USDA y relaciones Ca/Mg, Mg/K y (Ca+Mg)/K. |
+| Enmiendas | Cal por el método de Cochrane (con PRNT del material, profundidad y densidad aparente; dolomita si falta Mg), yeso para suelos sódicos o con Ca bajo, azufre en suelos alcalinos. |
+| Necesidad | N, P₂O₅, K₂O, MgO, CaO y S en kg/ha según el cultivo, el rendimiento meta, el nivel del suelo, la materia orgánica, el andisol, el pH y el foliar. Cada dosis explica cómo se calculó. |
+| Programa | Productos comerciales en kg/ha, sacos por hectárea y para el lote, costo con el precio del saco, reparto por etapa del cultivo y gramos por planta en perennes. Elige la fuente de K según la sensibilidad al cloro y la salinidad. |
+| Foliar | Rangos de suficiencia por cultivo, desviación del óptimo (DOP), orden de limitantes, índice de desbalance y relaciones N/S, N/K, K/Mg, K/Ca, Fe/Mn. |
+| Diagnóstico integrado | Cruza suelo y hoja: deficiencia confirmada, problema de absorción (con sus causas), reserva baja o exceso. |
+| Foliares de corrección | Producto, dosis por litro y por tanque de 200 L, frecuencia y precauciones. |
+| Informe | Imprimir o guardar en PDF, resumen por WhatsApp, historial, duplicar para otro lote, respaldo. |
+
+28 cultivos con datos propios y una opción «Otro cultivo». Los datos están en `js/cultivos.js`; los rangos y fertilizantes en `js/rangos.js`; el cálculo en `js/motor.js`.
+
+## Pruebas
+
+```
+npm test                                  # motor de cálculo
+python3 -m http.server 8766 --directory ..  # en otra terminal
+npm run e2e                               # navegador, escritorio y celular
+```
+
+Al cambiar archivos suba `VERSION` en `sw.js`.
