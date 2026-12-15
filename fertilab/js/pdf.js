@@ -97,7 +97,7 @@ export async function crearPDF(R, { todos = [] } = {}) {
   parrafo(`Aporte real (kg/ha): N ${F.real.N} · P2O5 ${F.real.P} · K2O ${F.real.K} · MgO ${F.real.Mg} · CaO ${F.real.Ca} · S ${F.real.S}.`, { color: GRIS, size: 8.8 });
 
   titulo('Plan de fertilización por labor');
-  const dens = d.dens;
+  const dens = d.dens; const sem = R.plan.some((a) => a.sem);
   const filas = [];
   R.plan.forEach((a, i) => {
     const fecha = a.dia != null ? fCorta(sumar(R.calendario.inicio, a.dia)) : '—';
@@ -105,13 +105,14 @@ export async function crearPDF(R, { todos = [] } = {}) {
     items.forEach((it, k) => {
       const fila = [];
       if (k === 0) fila.push({ content: `${i + 1}. ${a.etapa}`, rowSpan: items.length, styles: { fontStyle: 'bold' } }, { content: a.dia != null ? `Día ${a.dia}\n${fecha}` : '—', rowSpan: items.length });
-      fila.push(it.nombre, it.kg != null ? nf(it.kg) : '', it.kg != null ? nf(it.kg * area) : '');
-      if (dens) fila.push(it.gPlanta != null ? nf(it.gPlanta) : '');
+      fila.push(it.nombre, it.kg != null ? nf(it.kg) : '', it.kg != null ? nf(it.kg * area, 1) : '');
+      if (sem) fila.push(it.kg != null && a.sem ? nf(it.kg / a.sem, 1) : '');
+      else if (dens) fila.push(it.gPlanta != null ? nf(it.gPlanta) : '');
       filas.push(fila);
     });
-    filas.push([{ content: `Total de la labor ${i + 1}: ${nf(a.total)} kg/ha · ${nf((a.total * area) / 50, 1)} sacos para el lote`, colSpan: dens ? 6 : 5, styles: { fillColor: VERDE_CLARO, fontStyle: 'italic' } }]);
+    filas.push([{ content: `Total de la labor ${i + 1}: ${nf(a.total)} kg/ha · ${nf((a.total * area) / 50, 1)} sacos para el lote${a.sem ? ` · fertirriego en ${a.sem} semanas` : ''}`, colSpan: sem || dens ? 6 : 5, styles: { fillColor: VERDE_CLARO, fontStyle: 'italic' } }]);
   });
-  tabla(['Labor', 'Cuándo', 'Producto', 'kg/ha', 'kg lote', ...(dens ? ['g/planta'] : [])], filas, { columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 24 }, 3: { halign: 'right', cellWidth: 16 }, 4: { halign: 'right', cellWidth: 18 }, 5: { halign: 'right', cellWidth: 16 } } });
+  tabla(['Labor', 'Cuándo', 'Producto', 'kg/ha', 'kg lote', ...(sem ? ['kg/ha por semana'] : dens ? ['g/planta'] : [])], filas, { columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 24 }, 3: { halign: 'right', cellWidth: 16 }, 4: { halign: 'right', cellWidth: 18 }, 5: { halign: 'right', cellWidth: 16 } } });
   if (R.micros.length) parrafo(`Micronutrientes al suelo (en la primera labor): ${R.micros.map((m) => `${m.nombre} ${m.kg} kg/ha`).join('; ')}.`, { size: 9 });
   parrafo('Aplique con el suelo húmedo, tape o incorpore la urea, y no mezcle nitrato de calcio con sulfatos ni fosfatos.', { color: GRIS, size: 8.8 });
 

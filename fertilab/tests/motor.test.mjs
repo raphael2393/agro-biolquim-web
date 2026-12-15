@@ -57,7 +57,7 @@ test('papa: sanidad con desinfección de semilla, productos Agro Biolquim y mol�
   const datos = { cultivo: 'papa', rend: 30, area: 1, inicio: '2027-01-10' };
   const ec = analizar({ datos: { ...datos, pais: 'Ecuador' }, suelo: { ph: 5.5 }, foliar: {} }).sanidad;
   const co = analizar({ datos: { ...datos, pais: 'Colombia' }, suelo: { ph: 5.5 }, foliar: {} }).sanidad;
-  assert.deepEqual(ec.plagas.map((p) => p.id), ['spongospora', 'rhizoctonia', 'nematodos', 'tecia']);
+  assert.deepEqual(ec.plagas.map((p) => p.id), ['spongospora', 'rhizoctonia', 'nematodos', 'lancha', 'gusano_blanco', 'tecia']);
   assert.match(ec.etapas[0].labor, /Desinfección de semilla/);
   const todo = JSON.stringify(ec);
   for (const m of ['Fluazinam', 'Pencycuron', 'Fluopyram', 'Baculovirus', 'Clorantraniliprol', 'feromona']) assert.ok(todo.includes(m), m);
@@ -68,7 +68,7 @@ test('papa: sanidad con desinfección de semilla, productos Agro Biolquim y mol�
 });
 
 test('sanidad: en cada labor van primero las mejores opciones, sean o no de Agro Biolquim', () => {
-  for (const cultivo of ['papa', 'maiz', 'maiz_suave', 'tomate']) {
+  for (const cultivo of ['papa', 'maiz', 'maiz_suave', 'tomate', 'tomate_inv', 'aguacate', 'mango', 'tomate_arbol', 'granadilla']) {
     const S = analizar({ datos: { cultivo, rend: 10, area: 1 }, suelo: { ph: 6 }, foliar: {} }).sanidad;
     assert.ok(S, cultivo);
     for (const e of S.etapas) {
@@ -92,7 +92,7 @@ test('maíz: cogollero con umbral, tratamiento de semilla, foliares en V8 y flor
 });
 
 test('tomate bajo invernadero: Tuta, mosca blanca, hongos y la pudrición apical según el análisis', () => {
-  const R = analizar({ datos: { cultivo: 'tomate', rend: 150, area: 0.2, pais: 'Colombia' }, suelo: { ph: 5.6, ca: 2, k: 1.2, mg: 1, ce: 3.4, b: 0.2 }, foliar: { N: 5.8 } });
+  const R = analizar({ datos: { cultivo: 'tomate_inv', rend: 150, area: 0.2, pais: 'Colombia' }, suelo: { ph: 5.6, ca: 2, k: 1.2, mg: 1, ce: 3.4, b: 0.2 }, foliar: { N: 5.8 } });
   const S = R.sanidad;
   assert.equal(S.titulo, 'Tomate bajo invernadero');
   const t = JSON.stringify(S);
@@ -168,4 +168,39 @@ test('complemento Agro Biolquim según el diagnóstico', () => {
   const ids = r.complementos.map((p) => p.id);
   assert.ok(ids.includes('total-green') && ids.includes('humiroot') && ids.includes('proroot') && ids.includes('frutaliv'), ids.join());
   assert.ok(r.complementos.every((p) => p.url.startsWith('../productos/')));
+});
+
+test('tomate bajo invernadero: fertirriego por etapa con dosis semanal y N:K creciente', () => {
+  const R = analizar({ datos: { cultivo: 'tomate_inv', rend: 150, area: 0.1 }, suelo: { ph: 6.3, k: 0.6, ca: 8, mg: 2, p: 30 }, foliar: {} });
+  assert.deepEqual(R.plan.map((a) => a.sem), [4, 4, 6, 20]);
+  assert.deepEqual(R.plan.map((a) => a.dia), [0, 30, 60, 100]);
+  const nk = R.plan.map((a) => a.nutr.K / a.nutr.N);
+  assert.ok(nk[0] < nk[2] && nk[2] <= nk[3], `N:K debe subir: ${nk}`);
+  assert.equal(analizar({ datos: { cultivo: 'tomate', rend: 60, area: 1 }, suelo: { ph: 6.3 }, foliar: {} }).sanidad.titulo, 'Tomate de campo');
+});
+
+test('papa: lancha y gusano blanco en el programa sanitario', () => {
+  const S = analizar({ datos: { cultivo: 'papa', rend: 30, area: 1 }, suelo: { ph: 5.4 }, foliar: { N: 6.2 } }).sanidad;
+  assert.ok(S.plagas.some((p) => p.id === 'lancha') && S.plagas.some((p) => p.id === 'gusano_blanco'));
+  const flor = S.etapas.find((e) => /Floración/.test(e.labor));
+  assert.equal(flor.d, 85); assert.equal(flor.opciones[0].id, 'zorvec');
+  assert.ok(S.alertas.some((a) => /lancha/.test(a)), 'N alto en hoja → lancha');
+});
+
+test('aguacate, mango, tomate de árbol y granadilla: fenología, sanidad y alertas del análisis', () => {
+  const ag = analizar({ datos: { cultivo: 'aguacate', rend: 12, area: 1 }, suelo: { ph: 5.6, arena: 20, limo: 30, arcilla: 50, ce: 1.8, b: 0.1 }, foliar: {} });
+  assert.match(ag.plan[1].etapa, /Prefloración/);
+  assert.equal(ag.sanidad.etapas[0].opciones[0].id, 'fosfito');
+  assert.ok(ag.sanidad.alertas.some((a) => /Phytophthora/.test(a)) && ag.sanidad.alertas.some((a) => /sales/.test(a)));
+  const mg = analizar({ datos: { cultivo: 'mango', rend: 15, area: 1 }, suelo: { ph: 6.5 }, foliar: { N: 1.9 } });
+  assert.equal(mg.plan[1].nutr.N, 0, 'sin N antes de la inducción floral');
+  assert.ok(mg.sanidad.alertas.some((a) => /floración/.test(a)));
+  assert.ok(JSON.stringify(mg.sanidad).includes('GF-120'));
+  const ta = analizar({ datos: { cultivo: 'tomate_arbol', rend: 30, area: 1 }, suelo: { ph: 5.8, arena: 70, limo: 20, arcilla: 10 }, foliar: {} });
+  assert.ok(ta.sanidad.alertas.some((a) => /nematodos/.test(a)));
+  assert.ok(ta.sanidad.plagas.some((p) => /Neoleucinodes/.test(p.cientifico)));
+  const gr = analizar({ datos: { cultivo: 'granadilla', rend: 18, area: 1 }, suelo: { ph: 5.2, arcilla: 45, arena: 25, limo: 30, ca: 1 }, foliar: {} });
+  assert.equal(gr.plan.length, 4);
+  assert.ok(gr.sanidad.alertas.some((a) => /secadera/.test(a)) && gr.sanidad.alertas.some((a) => /rajado/.test(a)));
+  assert.ok(gr.sanidad.plagas.some((p) => p.id === 'secadera'));
 });

@@ -346,7 +346,7 @@ export function fraccionar(formula, { c, d }, textura) {
     if (fuenteN) items.push({ id: fuenteN.id, nombre: fuenteN.nombre, kg: (Math.max(0, nMeta - nFijo) * 100) / FERT[fuenteN.id].N });
     const lista = items.filter((it) => it.kg >= 0.5).map((it) => ({ ...it, kg: Math.round(it.kg), gPlanta: d.dens ? Math.round((it.kg * 1000) / d.dens) : null }));
     const total = lista.reduce((t, it) => t + it.kg, 0);
-    return { etapa: a.e, dia: a.d ?? null, items: lista, total, gPlanta: d.dens ? Math.round((total * 1000) / d.dens) : null, nutr: { N: a.N, P: a.P, K: a.K } };
+    return { etapa: a.e, dia: a.d ?? null, sem: a.sem ?? null, items: lista, total, gPlanta: d.dens ? Math.round((total * 1000) / d.dens) : null, nutr: { N: a.N, P: a.P, K: a.K } };
   });
   return apps;
 }
