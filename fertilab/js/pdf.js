@@ -122,17 +122,21 @@ export async function crearPDF(R, { todos = [] } = {}) {
 
   const S = R.sanidad;
   if (S) {
-    titulo(`Sanidad y desinfección de semilla (${nomCultivo})`);
+    titulo(`Sanidad y desinfección de semilla (${S.titulo})`);
+    parrafo('En cada labor las opciones van de la más eficaz a la alternativa: primero «la mejor», sea de Agro Biolquim o del mercado.', { color: GRIS, size: 9 });
+    if (S.alertas.length) { sub('Lo que dice su análisis sobre la sanidad'); vinetas(S.alertas); }
     tabla(['Plaga o enfermedad', 'Lo mejor para controlarla'], S.plagas.map((p) => [`${p.nombre}\n(${p.cientifico})`, `${p.mejor}\n${p.claves.map((k) => `- ${k}`).join('\n')}`]), { columnStyles: { 0: { cellWidth: 46, fontStyle: 'bold' } } });
     for (const et of S.etapas) {
       const cuando = et.d != null ? ` · día ${et.d} · ${fCorta(sumar(R.calendario.inicio, et.d))}` : '';
       sub(`${et.labor}${cuando}`);
       parrafo(et.objetivo, { color: GRIS, size: 9 });
       vinetas(et.practicas);
-      tabla(['Origen', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], [
-        ...et.abq.map((x) => [{ content: 'Agro Biolquim', styles: { textColor: VERDE, fontStyle: 'bold' } }, `${x.nombre}\n${x.ia}`, x.uso, x.dosis]),
-        ...et.quimicos.map((x) => [`Mercado ${S.pais}${x.mejor ? '\n(la mejor opción)' : ''}`, x.m, x.uso, `${x.ej}${x.id === 'feromona' ? '' : ' · dosis de la etiqueta'}`]),
-      ], { columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 } } });
+      if (et.opciones.length) tabla(['Opción', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], et.opciones.map((x) => {
+        const orig = `${x.mejor ? 'LA MEJOR\n' : ''}${x.origen === 'abq' ? 'Agro Biolquim' : `Mercado ${S.pais}`}`;
+        return x.origen === 'abq'
+          ? [{ content: orig, styles: { textColor: VERDE, fontStyle: 'bold' } }, `${x.nombre}\n${x.ia}`, x.uso, x.dosis]
+          : [{ content: orig, styles: x.mejor ? { fontStyle: 'bold' } : {} }, x.m, x.uso, `${x.ej}${x.sinDosis ? '' : ' · dosis de la etiqueta'}`];
+      }), { columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 } } });
     }
     parrafo(S.nota, { color: GRIS, size: 8.8 });
   }

@@ -179,3 +179,6 @@ details summary { cursor: pointer; color: var(--verde-700); font-weight: 600; ma
 .tarjeta.san { border-left: 4px solid #6a1b9a; }
 .tarjeta.san > ul { margin: .3rem 0 .6rem; padding-left: 1.1rem; font-size: .92rem; }
 tr.fila-abq td:first-child { color: var(--verde-700, #1b5e20); }
+.alerta-san { border-left: 4px solid var(--dorado, #b8860b); background: #fffbea; }
+.alerta-san ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+td .etq.n2 { display: inline-block; margin: 0 .3rem .2rem 0; }
