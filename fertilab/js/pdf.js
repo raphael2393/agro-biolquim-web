@@ -121,6 +121,11 @@ export async function crearPDF(R, { todos = [] } = {}) {
     tabla(['Nutriente', 'Producto', 'Dosis', 'Tanque 200 L', 'Frecuencia'], R.foliares.map((f) => [f.nombre, f.prod, f.dosis, f.tanque, f.apps]));
   }
 
+  if (R.futureco?.lista.length) {
+    titulo(`Corrección con el portafolio Futureco Bioscience (${R.futureco.pais})`);
+    tabla(['Producto', 'Composición', 'Por qué', 'Dosis de la ficha'], R.futureco.lista.map((p) => [`${p.nombrePais}${p.enPais ? `\n(${p.nombre} en España)` : ''}`, p.comp, p.motivos.join('\n'), p.dosis]), { columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold' } } });
+  }
+
   const S = R.sanidad;
   if (S) {
     titulo(`Sanidad y desinfección de semilla (${S.titulo})`);
@@ -133,8 +138,8 @@ export async function crearPDF(R, { todos = [] } = {}) {
       parrafo(et.objetivo, { color: GRIS, size: 9 });
       vinetas(et.practicas);
       if (et.opciones.length) tabla(['Opción', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], et.opciones.map((x) => {
-        const orig = `${x.mejor ? 'LA MEJOR\n' : ''}${x.origen === 'abq' ? 'Agro Biolquim' : `Mercado ${S.pais}`}`;
-        return x.origen === 'abq'
+        const orig = `${x.mejor ? 'LA MEJOR\n' : ''}${x.origen === 'abq' ? 'Agro Biolquim' : x.origen === 'futureco' ? 'Futureco' : `Mercado ${S.pais}`}`;
+        return x.origen === 'abq' || x.origen === 'futureco'
           ? [{ content: orig, styles: { textColor: VERDE, fontStyle: 'bold' } }, `${x.nombre}\n${x.ia}`, x.uso, x.dosis]
           : [{ content: orig, styles: x.mejor ? { fontStyle: 'bold' } : {} }, x.m, x.uso, `${x.ej}${x.sinDosis ? '' : ' · dosis de la etiqueta'}`];
       }), { columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 } } });

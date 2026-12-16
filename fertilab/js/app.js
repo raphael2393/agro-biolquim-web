@@ -424,7 +424,9 @@ function informe(id) {
   if (R.sanidad) {
     const S = R.sanidad;
     const fl = (dd) => new Date(`${sumarDias(R.calendario.inicio, dd)}T12:00:00`).toLocaleDateString('es-EC', { day: 'numeric', month: 'short' });
-    const fila = (x) => x.origen === 'abq'
+    const fila = (x) => x.origen === 'futureco'
+      ? `<tr class="fila-fut"><td>${x.mejor ? '<span class="etq n2">la mejor</span>' : ''}<b>Futureco</b></td><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombre)}</b></a><span class="det">${esc(x.ia)}</span></td><td>${esc(x.uso)}</td><td>${esc(x.dosis)}</td></tr>`
+      : x.origen === 'abq'
       ? `<tr class="fila-abq"><td>${x.mejor ? '<span class="etq n2">la mejor</span>' : ''}<b>Agro Biolquim</b></td><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombre)}</b></a><span class="det">${esc(x.ia)}</span></td><td>${esc(x.uso)}</td><td>${esc(x.dosis)}</td></tr>`
       : `<tr><td>${x.mejor ? '<span class="etq n2">la mejor</span>' : ''}${S.bandera} Mercado</td><td><b>${esc(x.m)}</b></td><td>${esc(x.uso)}</td><td>${esc(x.ej)}${x.sinDosis ? '' : '<span class="det">Dosis de la etiqueta</span>'}</td></tr>`;
     secc.push(`<h2 id="sanidad">Sanidad y desinfección de semilla · ${esc(S.titulo)}</h2>
@@ -435,6 +437,15 @@ function informe(id) {
         <ul>${et.practicas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
         ${et.opciones.length ? tabla(['Opción', 'Producto o molécula', 'Para qué', 'Dosis o ejemplo'], et.opciones.map(fila)) : ''}</div>`).join('')}
       <p class="nota">${esc(S.nota)}</p>`);
+  }
+
+  // Portafolio Futureco Bioscience como referencia
+  if (R.futureco?.lista.length) {
+    const Fu = R.futureco;
+    const msgF = `Hola Agro Biolquim, según el análisis de FertiLab (${nomCultivo}${d.lote ? `, ${d.lote}` : ''}) me interesan estos productos Futureco: ${Fu.lista.map((p) => p.nombrePais).join(', ')}. ¿Tienen disponibilidad y precio?`;
+    secc.push(`<h2 id="futureco">Corrección con el portafolio Futureco Bioscience</h2><p class="muted">Correctores y bioestimulantes de Futureco Bioscience (España) que responden a lo que mostró este análisis, con el nombre comercial en ${esc(Fu.pais)} cuando la empresa lo indica. Composición y dosis de las fichas técnicas oficiales; confirme el registro vigente en ${Fu.pais === 'Colombia' ? 'el ICA' : 'Agrocalidad'}.</p>
+      ${tabla(['Producto', 'Composición', 'Por qué (según su análisis)', 'Dosis de la ficha'], Fu.lista.map((p) => `<tr><td><a href="${p.url}" target="_blank" rel="noopener"><b>${esc(p.nombrePais)}</b></a>${p.enPais ? `<span class="det">${esc(p.nombre)} en España</span>` : ''}</td><td>${esc(p.comp)}</td><td>${p.motivos.map((m) => esc(m)).join('<br>')}</td><td>${esc(p.dosis)}</td></tr>`))}
+      <div class="acciones no-imp"><a class="btn" href="https://wa.me/${WHATSAPP[Fu.pais]}?text=${encodeURIComponent(msgF)}" target="_blank" rel="noopener">Consultar estos productos por WhatsApp (${Fu.pais})</a></div>`);
   }
 
   // Complemento Agro Biolquim
