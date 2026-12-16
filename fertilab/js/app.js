@@ -5,6 +5,7 @@ import { FERT, NUTRIENTES } from './rangos.js';
 import { leerTexto, agruparLineas, desdeIA, aEntrada, nombreParam } from './lector.js';
 import { WHATSAPP } from './agrobiolquim.js';
 import { crearPDF, nombreArchivo } from './pdf.js';
+import { catalogoFutureco, FUTURECO } from './futureco.js';
 import { leerConIA, claveIA, guardarClaveIA, modeloIA, guardarModeloIA } from './ia.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -47,7 +48,7 @@ const vacio = () => ({ datos: { fecha: hoy(), metodo: 'olsen', tipoSuelo: 'miner
 /* ---------- Rutas ---------- */
 const rutas = [
   [/^#\/?$/, inicio], [/^#\/nuevo(\?cargar)?$/, (c) => formulario(null, !!c)], [/^#\/editar\/(.+)$/, (id) => formulario(id)],
-  [/^#\/informe\/(.+)$/, informe], [/^#\/historial$/, historial], [/^#\/guia$/, guia], [/^#\/ajustes$/, ajustes],
+  [/^#\/informe\/(.+)$/, informe], [/^#\/historial$/, historial], [/^#\/guia$/, guia], [/^#\/ajustes$/, ajustes], [/^#\/futureco(?:\/(Colombia|Ecuador))?$/, portafolio],
 ];
 function ir() {
   const h = location.hash || '#/';
@@ -58,6 +59,26 @@ function ir() {
 }
 addEventListener('hashchange', ir);
 
+/* ---------- Portafolio Futureco completo ---------- */
+function portafolio(paisRuta) {
+  const pais = paisRuta || (leer(K_BOR, {})?.datos?.pais === 'Colombia' ? 'Colombia' : 'Ecuador');
+  const otro = pais === 'Colombia' ? 'Ecuador' : 'Colombia';
+  const C = catalogoFutureco();
+  const n = C.reduce((a, g) => a + g.productos.length, 0);
+  $('#main').innerHTML = `<h1>Portafolio Futureco Bioscience</h1>
+    <p class="muted">Los ${n} productos de Futureco Bioscience (España) con su nombre comercial en Colombia y Ecuador cuando la empresa lo indica en la ficha. El informe de cada análisis los usa por etapa del cultivo. Composición y dosis de las fichas técnicas oficiales.</p>
+    <div class="acciones"><a class="btn ${pais === 'Colombia' ? 'primario' : ''}" href="#/futureco/Colombia">🇨🇴 Colombia</a><a class="btn ${pais === 'Ecuador' ? 'primario' : ''}" href="#/futureco/Ecuador">🇪🇨 Ecuador</a><input id="buscaFut" type="search" placeholder="Buscar: zinc, cuaje, Frudestim…" aria-label="Buscar producto" style="flex:1;min-width:12rem"></div>
+    <div id="catFut">${C.map((g) => `<section class="grupo-fut"><h2>${esc(g.titulo)}</h2>${tabla(['Producto (España)', `Nombre en ${pais}`, `Nombre en ${otro}`, 'Composición', 'Para qué', 'Dosis de la ficha'], g.productos.map((p) => `<tr class="fila-cat"><td><a href="${p.url}" target="_blank" rel="noopener"><b>${esc(p.nombre)}</b></a></td>${[pais, otro].map((k) => { const n = k === 'Colombia' ? p.colombia : p.ecuador; return `<td>${n !== p.nombre ? `<b>${esc(n)}</b>` : esc(n)}</td>`; }).join('')}<td>${esc(p.comp)}</td><td>${esc(p.para)}</td><td>${esc(p.dosis)}</td></tr>`))}</section>`).join('')}</div>
+    <p class="nota">En negrita, el nombre comercial propio del país. Confirme el registro vigente en ${pais === 'Colombia' ? 'el ICA' : 'Agrocalidad'} y pida precio a Agro Biolquim.</p>
+    <div class="acciones"><a class="btn lima" href="https://wa.me/${WHATSAPP[pais]}?text=${encodeURIComponent('Hola Agro Biolquim, quiero información de los productos Futureco.')}" target="_blank" rel="noopener">Consultar por WhatsApp (${pais})</a></div>`;
+  const sinTilde = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  $('#buscaFut').addEventListener('input', (e) => {
+    const q = sinTilde(e.target.value);
+    $$('#catFut tr.fila-cat').forEach((tr) => { tr.hidden = Boolean(q) && !sinTilde(tr.textContent).includes(q); });
+    $$('#catFut .grupo-fut').forEach((g) => { g.hidden = !g.querySelector('tr.fila-cat:not([hidden])'); });
+  });
+}
+
 /* ---------- Inicio ---------- */
 function inicio() {
   const n = analisis().length;
@@ -67,7 +88,7 @@ function inicio() {
       <h1>FertiLab</h1>
       <p class="lema">Interpreta tu suelo. Nutre con precisión.</p>
       <p>Ingrese el análisis de suelo y el foliar tal como vienen del laboratorio. FertiLab revisa que los datos tengan sentido, los interpreta para su cultivo y le entrega en segundos la cal, el programa de fertilización en sacos y por planta, y los foliares de corrección.</p>
-      <div class="acciones"><a class="btn lima" href="#/nuevo?cargar">📄 Cargar PDF o foto del análisis</a><a class="btn" href="#/nuevo">＋ Escribir el análisis</a><a class="btn" href="#/historial">Historial (${n})</a><a class="btn" href="#/guia">Cómo tomar la muestra</a></div>
+      <div class="acciones"><a class="btn lima" href="#/nuevo?cargar">📄 Cargar PDF o foto del análisis</a><a class="btn" href="#/nuevo">＋ Escribir el análisis</a><a class="btn" href="#/historial">Historial (${n})</a><a class="btn" href="#/guia">Cómo tomar la muestra</a><a class="btn" href="#/futureco">Portafolio Futureco</a></div>
       <p class="firma">Creada por <b>${AUTOR}</b></p>
     </div>
     <img src="img/icon-512.png" alt="Logotipo de FertiLab: matraz de laboratorio con una hoja sobre capas de suelo" width="240" height="240">
@@ -446,6 +467,20 @@ function informe(id) {
     secc.push(`<h2 id="futureco">Corrección con el portafolio Futureco Bioscience</h2><p class="muted">Correctores y bioestimulantes de Futureco Bioscience (España) que responden a lo que mostró este análisis, con el nombre comercial en ${esc(Fu.pais)} cuando la empresa lo indica. Composición y dosis de las fichas técnicas oficiales; confirme el registro vigente en ${Fu.pais === 'Colombia' ? 'el ICA' : 'Agrocalidad'}.</p>
       ${tabla(['Producto', 'Composición', 'Por qué (según su análisis)', 'Dosis de la ficha'], Fu.lista.map((p) => `<tr><td><a href="${p.url}" target="_blank" rel="noopener"><b>${esc(p.nombrePais)}</b></a>${p.enPais ? `<span class="det">${esc(p.nombre)} en España</span>` : ''}</td><td>${esc(p.comp)}</td><td>${p.motivos.map((m) => esc(m)).join('<br>')}</td><td>${esc(p.dosis)}</td></tr>`))}
       <div class="acciones no-imp"><a class="btn" href="https://wa.me/${WHATSAPP[Fu.pais]}?text=${encodeURIComponent(msgF)}" target="_blank" rel="noopener">Consultar estos productos por WhatsApp (${Fu.pais})</a></div>`);
+  }
+
+  // Programa Futureco por etapa del cultivo
+  if (R.programaFut?.etapas.length) {
+    const PF = R.programaFut;
+    const filaP = (x) => `<tr class="fila-fut"><td><a href="${x.url}" target="_blank" rel="noopener"><b>${esc(x.nombrePais)}</b></a>${x.enPais ? `<span class="det">${esc(x.nombre)} en España</span>` : ''}<span class="det">${esc(x.comp)}</span></td><td>${x.tipo === 'corrige' ? `<span class="etq n0">corrige</span> ${esc(x.corrige.join(', '))}<br>` : '<span class="etq n2">preventivo</span><br>'}${esc(x.porque)}</td><td>${esc(x.dosis)}</td></tr>`;
+    const todos = [...new Set(PF.etapas.flatMap((e) => e.items.map((x) => x.nombrePais)))];
+    const msgP = `Hola Agro Biolquim, según FertiLab (${nomCultivo}${d.lote ? `, ${d.lote}` : ''}) necesito el programa Futureco: ${todos.join(', ')}. ¿Tienen disponibilidad y precio?`;
+    secc.push(`<h2 id="programa-futureco">Programa Futureco por etapa del cultivo (${esc(PF.pais)})</h2>
+      <p class="muted">Cada producto va en la etapa en que el cultivo lo aprovecha, con el nombre comercial de ${esc(PF.pais)} y la dosis de la ficha técnica. <b>Corrige</b> = el análisis mostró ${PF.deficiencias.length ? esc(PF.deficiencias.join(', ')) : 'la carencia indicada'}; <b>preventivo</b> = lo pide la etapa aunque el análisis esté bien. <a class="no-imp" href="#/futureco/${PF.pais}">Ver los ${Object.keys(FUTURECO).length} productos Futureco</a>.</p>
+      ${PF.etapas.map((e) => `<div class="tarjeta aplic san"><b>🌱 ${esc(e.fase)}</b> <span class="muted">· ${esc(e.cuando)}</span>${tabla(['Producto', 'Por qué', 'Dosis'], e.items.map(filaP))}</div>`).join('')}
+      ${PF.estres.length ? `<div class="tarjeta aplic san"><b>⚡ Cuando ocurra (cualquier etapa)</b>${tabla(['Producto', 'Situación', 'Dosis'], PF.estres.map(filaP))}</div>` : ''}
+      <p class="nota">No mezcle calcio con fosfatos ni Ecosalt con fósforo en el mismo tanque; haga una prueba de compatibilidad en un volumen pequeño. Confirme el registro vigente en ${PF.pais === 'Colombia' ? 'el ICA' : 'Agrocalidad'}.</p>
+      <div class="acciones no-imp"><a class="btn" href="https://wa.me/${WHATSAPP[PF.pais]}?text=${encodeURIComponent(msgP)}" target="_blank" rel="noopener">Pedir el programa por WhatsApp (${PF.pais})</a></div>`);
   }
 
   // Complemento Agro Biolquim

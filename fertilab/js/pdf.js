@@ -15,6 +15,7 @@ const CP1252 = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—�
 export function textoPDF(t) {
   return String(t ?? '')
     .replace(/[₀-₉]/g, (c) => String(c.charCodeAt(0) - 0x2080))
+    .replace(/[⁰⁴-⁹]/g, (c) => `^${c.charCodeAt(0) - 0x2070}`)
     .replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[→⇒]/g, '->').replace(/←/g, '<-').replace(/≈/g, '~').replace(/✓/g, 'sí')
     .replace(/[^\n\t -ÿ]/g, (c) => (CP1252.has(c) ? c : ''))
     .replace(/ {2,}/g, ' ').trim();
@@ -124,6 +125,24 @@ export async function crearPDF(R, { todos = [] } = {}) {
   if (R.futureco?.lista.length) {
     titulo(`Corrección con el portafolio Futureco Bioscience (${R.futureco.pais})`);
     tabla(['Producto', 'Composición', 'Por qué', 'Dosis de la ficha'], R.futureco.lista.map((p) => [`${p.nombrePais}${p.enPais ? `\n(${p.nombre} en España)` : ''}`, p.comp, p.motivos.join('\n'), p.dosis]), { columnStyles: { 0: { cellWidth: 32, fontStyle: 'bold' } } });
+  }
+
+  const PF = R.programaFut;
+  if (PF?.etapas.length) {
+    titulo(`Programa Futureco por etapa del cultivo (${PF.pais})`);
+    parrafo(`CORRIGE = el análisis mostró ${PF.deficiencias.length ? PF.deficiencias.join(', ') : 'esa carencia'}. PREVENTIVO = lo pide la etapa aunque el análisis esté bien. Dosis de las fichas técnicas.`, { color: GRIS, size: 9 });
+    const filasP = [];
+    const pon = (fase, items) => items.forEach((x, k) => {
+      const fila = [];
+      if (k === 0) fila.push({ content: fase, rowSpan: items.length, styles: { fontStyle: 'bold' } });
+      fila.push(`${x.nombrePais}${x.enPais ? `\n(${x.nombre} en España)` : ''}`, `${x.tipo === 'corrige' ? `CORRIGE: ${x.corrige.join(', ')}` : 'PREVENTIVO'}\n${x.porque}`, x.dosis);
+      filasP.push(fila);
+    });
+    PF.etapas.forEach((e) => pon(`${e.fase}\n${e.cuando}`, e.items));
+    if (PF.estres.length) pon('Cuando ocurra (cualquier etapa)', PF.estres);
+    if (y > H - 80) { doc.addPage(); y = 18; }
+    tabla(['Etapa', 'Producto', 'Por qué', 'Dosis'], filasP, { rowPageBreak: 'avoid', columnStyles: { 0: { cellWidth: 38 }, 1: { cellWidth: 34, fontStyle: 'bold' } } });
+    parrafo(`No mezcle calcio con fosfatos ni Ecosalt con fósforo. Confirme el registro vigente en ${PF.pais === 'Colombia' ? 'el ICA' : 'Agrocalidad'}.`, { color: GRIS, size: 8.8 });
   }
 
   const S = R.sanidad;

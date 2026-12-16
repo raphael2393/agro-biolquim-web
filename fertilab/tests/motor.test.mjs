@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { analizar, formular, alternativasFormula } from '../js/motor.js';
 import { claseTextural } from '../js/rangos.js';
 import { CULTIVOS } from '../js/cultivos.js';
+import { FUTURECO, catalogoFutureco } from '../js/futureco.js';
 
 const base = (suelo, extra = {}) => ({ datos: { cultivo: 'maiz', rend: 8, area: 1, metodo: 'olsen', ...extra }, suelo, foliar: extra.foliar || {} });
 
@@ -221,4 +222,41 @@ test('Futureco: correctores según el análisis, con el nombre comercial de cada
   assert.ok(alc.lista.some((p) => p.id === 'master'));
   const S = analizar({ datos: { cultivo: 'aguacate', rend: 12, area: 1 }, suelo: { ph: 6 }, foliar: {} }).sanidad;
   assert.ok(S.etapas[0].opciones.some((x) => x.origen === 'futureco' && x.id === 'fosfimax-40-20' && x.mejor));
+});
+
+test('Futureco: catálogo completo de 64 productos con nombres de Colombia y Ecuador', () => {
+  const C = catalogoFutureco();
+  const todos = C.flatMap((g) => g.productos);
+  assert.equal(todos.length, 64);
+  assert.equal(Object.keys(FUTURECO).length, 64);
+  for (const p of todos) assert.ok(p.nombre && p.comp && p.dosis && p.para && p.url.startsWith('https://www.futurecobioscience.com/p/'), p.id);
+  const by = (id) => todos.find((p) => p.id === id);
+  assert.equal(by('ecormon').colombia, 'Frudestim'); assert.equal(by('ecormon').ecuador, 'Frudestim');
+  assert.equal(by('defender-active-zn').colombia, 'Nutristim Active Zn'); assert.equal(by('defender-active-zn').ecuador, 'Vitalem Active Zn');
+  assert.equal(by('defender-ca').colombia, 'Nutristim Ca'); assert.equal(by('defender-ca').ecuador, 'Vitalem Ca');
+  assert.equal(by('bioradicante').colombia, 'ImproRoot'); assert.equal(by('ultra-v').ecuador, 'Solar Protect');
+  for (const id of ['citogrower', 'botamisol-45', 'botamisol-pro-80', 'cromaliv', 'masbrix', 'fitomaat-sl', 'hydromaat', 'algaliv-duo']) assert.ok(by(id), id);
+});
+
+test('Futureco: programa por etapa usa Frudestim, Citogrower, Botamisol y Nutristim Active Zn aunque el análisis esté bien', () => {
+  const ok = { ph: 6.2, mo: 4, p: 40, k: 0.6, ca: 10, mg: 2, zn: 4, b: 1, cu: 3, fe: 80, mn: 15 };
+  const tom = analizar({ datos: { cultivo: 'tomate_inv', rend: 150, area: 0.1, pais: 'Colombia' }, suelo: ok, foliar: {} }).programaFut;
+  const nombres = tom.etapas.flatMap((e) => e.items.map((x) => x.nombrePais));
+  for (const n of ['Frudestim', 'Citogrower', 'Botamisol Pro 80', 'ImproRoot', 'Nutristim Ca', 'Cromaliv']) assert.ok(nombres.includes(n), n);
+  assert.ok(tom.etapas.flatMap((e) => e.items).every((x) => x.tipo === 'preventivo'));
+  assert.ok(tom.estres.some((x) => x.nombrePais === 'Solar Protect'));
+  const ag = analizar({ datos: { cultivo: 'aguacate', rend: 12, area: 1, pais: 'Ecuador' }, suelo: ok, foliar: {} }).programaFut;
+  const agn = ag.etapas.flatMap((e) => e.items.map((x) => x.nombrePais));
+  for (const n of ['Vitalem Active Zn', 'Citogrower', 'Frudestim', 'Botamisol 45', 'Vitalem Ca', 'Vitalem K']) assert.ok(agn.includes(n), n);
+  const mz = analizar({ datos: { cultivo: 'maiz', rend: 8, area: 1, pais: 'Colombia' }, suelo: ok, foliar: {} }).programaFut;
+  assert.ok(mz.etapas.flatMap((e) => e.items).some((x) => x.nombrePais === 'Nutristim Active Zn'));
+  // Con carencias: se marca «corrige» y se agregan los correctores que faltan
+  const papa = analizar({ datos: { cultivo: 'papa', rend: 30, area: 1, pais: 'Colombia', tipoSuelo: 'andisol' }, suelo: { ph: 5.2, mg: 0.4, zn: 0.8, b: 0.2, p: 8, mo: 8 }, foliar: {} }).programaFut;
+  const pi = papa.etapas.flatMap((e) => e.items);
+  assert.equal(papa.etapas[0].fase, 'Siembra');
+  assert.ok(pi.some((x) => x.nombrePais === 'Nutristim Active Zn' && x.tipo === 'corrige'));
+  assert.ok(pi.some((x) => x.id === 'fosmobac' && x.tipo === 'corrige'));
+  assert.ok(pi.some((x) => x.id === 'fitomaat-sl') && !papa.estres.some((x) => x.id === 'fitomaat-sl'));
+  // Todos los cultivos tienen programa
+  for (const c of CULTIVOS) { const r = analizar({ datos: { cultivo: c.id, rend: c.ref, area: 1 }, suelo: { ph: 6 }, foliar: {} }).programaFut; assert.ok(r.etapas.length >= 1 && r.etapas.every((e) => e.items.length), c.id); }
 });
