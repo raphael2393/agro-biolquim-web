@@ -94,6 +94,8 @@ const Q = {
   cromaticas: { m: 'Trampas cromáticas: amarillas (mosca blanca, minador) y azules (trips)', ej: 'Láminas pegantes', sinDosis: true },
 };
 
+import { FUTURECO } from './futureco.js';
+const fut = (id, uso, mejor = false) => ({ origen: 'futureco', id, ...FUTURECO[id], uso, mejor, url: `https://www.futurecobioscience.com/p/${FUTURECO[id].url || id}/` });
 const abq = (id, uso, mejor = false) => ({ origen: 'abq', id, ...ABQ[id], uso, mejor, url: `../productos/${id}/` });
 const mq = (id, uso, mejor = false) => ({ origen: 'mercado', id, ...Q[id], uso, mejor });
 
@@ -140,7 +142,7 @@ const PAPA = {
       opciones: [mq('cimoxanil', 'Lancha: sistémico de contacto y curativo corto en época lluviosa', true), mq('fluazinam', 'Spongospora: refuerzo dirigido al cuello si hubo lluvias fuertes', true), abq('incipio', 'Polilla: grupo IRAC 30 para rotar (confirme que la etiqueta incluya papa)', true), mq('spineto', 'Polilla: alternativa de otro grupo IRAC'), abq('sulfok-plus', 'Complemento: azufre y potasio en la tuberización')] },
     { d: 85, labor: 'Floración (80–90 días)', objetivo: 'Máximo follaje: el momento de mayor riesgo de lancha.',
       practicas: ['Con lluvias, aplique cada 7 días rotando sistémicos de distinto grupo FRAC, siempre con protector.', 'Revise el envés de las hojas de abajo: manchas con borde claro y pelusa blanca son lancha activa.'],
-      opciones: [mq('zorvec', 'Lancha: la molécula más eficaz, en las épocas de más presión', true), mq('mandipro', 'Lancha (FRAC 40)', true), mq('fluopicolide', 'Lancha (alternativa con acción sistémica)'), mq('dimetomorf', 'Lancha (alternativa FRAC 40; no seguido de mandipropamid)'), mq('propinebIprova', 'Lancha (alternativa)')] },
+      opciones: [mq('zorvec', 'Lancha: la molécula más eficaz, en las épocas de más presión', true), mq('mandipro', 'Lancha (FRAC 40)', true), mq('fluopicolide', 'Lancha (alternativa con acción sistémica)'), mq('dimetomorf', 'Lancha (alternativa FRAC 40; no seguido de mandipropamid)'), fut('fosfimax-cu', 'Lancha: fosfito con cobre como refuerzo de las defensas (no reemplaza al fungicida)'), mq('propinebIprova', 'Lancha (alternativa)')] },
     { d: 120, labor: 'Aporque (120 días, llenado de tubérculos)', objetivo: 'Tapar los tubérculos: el aporque alto es el mejor control de la polilla.',
       practicas: ['Aporque alto: deje 20 a 25 cm de tierra sobre los tubérculos y sin grietas.', 'Última aplicación contra polilla con un grupo IRAC distinto al anterior. Respete el periodo de carencia antes de cosechar.'],
       opciones: [mq('clorantra', 'Polilla: si no se usó en el retape', true), mq('cimoxanil', 'Lancha: protección hasta que el follaje empiece a secarse', true), abq('rafaga', 'Polilla (IRAC 6 + 15): si en el retape se usó clorantraniliprol'), mq('bt', 'Polilla: cerca de la cosecha')] },
@@ -230,7 +232,7 @@ const TOMATE = {
       opciones: [mq('feromonaTuta', 'Monitoreo de Tuta absoluta', true), mq('fluopyram', 'Nematodos: en el riego de trasplante si hay historial', true), abq('humiroot', 'Complemento: raíz y suelo')] },
     { d: 21, labor: 'Establecimiento (3 semanas)', objetivo: 'Cortar a tiempo mosca blanca, trips y Tuta.',
       practicas: ['Revise 20 plantas por invernadero cada semana: envés de hojas bajas (ninfas de mosca blanca), flores (trips) y minas en hojas (Tuta).', 'Aplique solo donde haya focos, salvo virus en la zona.'],
-      opciones: [mq('ciantra', 'Mosca blanca, Tuta y trips a la vez (IRAC 28)', true), mq('spirotet', 'Ninfas de mosca blanca (sistémico de dos vías)', true), abq('incipio', 'Trips y ácaros (IRAC 30); confirme que la etiqueta incluya tomate'), mq('sivanto', 'Mosca blanca adulta (alternativa)'), mq('piriprox', 'Huevos y ninfas de mosca blanca (regulador de crecimiento)')] },
+      opciones: [mq('ciantra', 'Mosca blanca, Tuta y trips a la vez (IRAC 28)', true), mq('spirotet', 'Ninfas de mosca blanca (sistémico de dos vías)', true), abq('incipio', 'Trips y ácaros (IRAC 30); confirme que la etiqueta incluya tomate'), mq('sivanto', 'Mosca blanca adulta (alternativa)'), mq('piriprox', 'Huevos y ninfas de mosca blanca (regulador de crecimiento)'), fut('nofly', 'Mosca blanca, trips y ácaros: biológico para rotar con los químicos')] },
     { d: 45, labor: 'Floración y cuaje (45 días)', objetivo: 'Proteger flores y primeros racimos: Botrytis, oídio, Tuta y ácaros.',
       practicas: ['Ventile al amanecer para secar el follaje; la humedad nocturna dispara la Botrytis.', 'Riegue por goteo con frecuencia y volumen regulares: el riego irregular causa pudrición apical.'],
       opciones: [mq('switch', 'Botrytis (moho gris) en flores y tallos', true), mq('azufre', 'Oídio: preventivo (no con más de 30 °C ni junto a aceites)', true), abq('lorfos', 'Tuta absoluta (IRAC 6 + 15)', true), mq('luna', 'Oídio y Botrytis (alternativa)'), mq('spineto', 'Tuta y trips (IRAC 5)'), abq('jelfer', 'Ácaros (IRAC 21A)'), abq('sulfok-plus', 'Oídio: azufre con potasio (preventivo)')] },
@@ -239,7 +241,7 @@ const TOMATE = {
       opciones: [mq('zorvec', 'Tizón tardío: la molécula más eficaz', true), mq('mandipro', 'Tizón tardío (alternativa)'), mq('fluopicolide', 'Tizón tardío (alternativa con acción en raíz)'), mq('bellis', 'Botrytis, oídio y tizón temprano (Alternaria)'), abq('luffy', 'Tizón temprano (Alternaria) y oídio'), mq('abamectina', 'Ácaros y Tuta (IRAC 6)'), mq('spiromesifen', 'Ácaros y mosca blanca (IRAC 23)'), mq('indoxacarb', 'Tuta (IRAC 22A) para rotar'), abq('bakteryn-cu', 'Bacterias (Clavibacter, Pseudomonas, Xanthomonas): preventivo')] },
     { d: 100, labor: 'Cosecha continua (desde los 90–100 días)', objetivo: 'Controlar sin dejar residuos en el fruto.',
       practicas: ['Use solo productos de carencia corta (revise la etiqueta) y coseche antes de aplicar.', 'Lleve un registro de cada aplicación: producto, dosis, fecha y carencia.'],
-      opciones: [mq('bacillus', 'Botrytis: biológico, sin carencia larga', true), mq('bt', 'Tuta: biológico, sin carencia larga', true), mq('azufre', 'Oídio y ácaros (carencia corta)'), abq('vital-protec', 'Complemento: defensas de la planta, sin residuos')] },
+      opciones: [mq('bacillus', 'Botrytis: biológico, sin carencia larga', true), fut('bestcure', 'Botrytis y bacterias: biológico de extracto cítrico, sin carencia larga'), fut('nofly', 'Mosca blanca y trips cerca de la cosecha (biológico)'), mq('bt', 'Tuta: biológico, sin carencia larga', true), mq('azufre', 'Oídio y ácaros (carencia corta)'), abq('vital-protec', 'Complemento: defensas de la planta, sin residuos')] },
     { d: null, labor: 'Fin del ciclo', objetivo: 'Que el próximo cultivo no herede las plagas.',
       practicas: ['Arranque las plantas y sáquelas del invernadero en fundas cerradas: Tuta y mosca blanca siguen vivas en los restos.', 'Cierre el invernadero 2–3 semanas antes del próximo trasplante (vacío sanitario).'],
       opciones: [] },
@@ -266,7 +268,7 @@ const AGUACATE = {
   etapas: [
     { d: 0, labor: 'Poscosecha y poda', objetivo: 'Limpiar el árbol y proteger la raíz antes del nuevo flujo.',
       practicas: ['Poda sanitaria: retire ramas secas y con muerte descendente; selle los cortes de más de 2 cm.', 'Revise que no haya agua estancada al pie del árbol; mantenga 10–15 cm de mulch sin tocar el tronco.'],
-      opciones: [mq('fosfito', 'Phytophthora: inyección al tronco o foliar (la base del manejo)', true), mq('cobre', 'Cortes de poda y antracnosis: preventivo', true), mq('metalaxil', 'Phytophthora: drench solo en árboles jóvenes con síntomas'), abq('humiroot', 'Complemento: raíz nueva después de la cosecha')] },
+      opciones: [mq('fosfito', 'Phytophthora: inyección al tronco o foliar (la base del manejo)', true), fut('fosfimax-40-20', 'Phytophthora: fosfito de potasio en brotación y poscosecha', true), mq('cobre', 'Cortes de poda y antracnosis: preventivo', true), mq('metalaxil', 'Phytophthora: drench solo en árboles jóvenes con síntomas'), abq('humiroot', 'Complemento: raíz nueva después de la cosecha')] },
     { d: 60, labor: 'Prefloración y floración', objetivo: 'Flores sanas y cuaje sin trips.',
       practicas: ['Monitoree trips sacudiendo panículas sobre una hoja blanca: más de 5 trips por panícula justifica aplicar.', 'No aplique insecticidas de amplio espectro en plena floración (abejas).'],
       opciones: [mq('cobre', 'Antracnosis en panículas: preventivo', true), mq('spineto', 'Trips en floración (menor efecto sobre abejas aplicado al atardecer)', true), mq('azufre', 'Ácaros y oídio de la panícula (preventivo)'), abq('luffy', 'Antracnosis y oídio de la panícula (alternativa sistémica)')] },
@@ -380,7 +382,7 @@ const GRANADILLA = {
       opciones: [abq('luffy', 'Antracnosis y roña en botones y frutos recién cuajados', true), mq('amistarTop', 'Antracnosis y roña (alternativa)', true), mq('cebo', 'Mosca del botón floral (Dasiops)', true), abq('incipio', 'Trips (IRAC 30)'), mq('spineto', 'Trips (alternativa)')] },
     { d: 180, labor: 'Cuaje y llenado', objetivo: 'Fruto limpio, sin roña ni mosca.',
       practicas: ['Proteja cada 15 días con lluvia, alternando protector y sistémico.', 'Instale trampas McPhail (2–4 por hectárea).'],
-      opciones: [mq('clorotalonil', 'Roña y antracnosis: protector', true), mq('mcphail', 'Monitoreo de moscas de la fruta', true), abq('jelfer', 'Ácaros en época seca'), abq('pyrazol-pro', 'Antracnosis (alternativa sistémica)'), abq('bakteryn-cu', 'Bacteriosis si hay manchas aceitosas')] },
+      opciones: [mq('clorotalonil', 'Roña y antracnosis: protector', true), mq('mcphail', 'Monitoreo de moscas de la fruta', true), abq('jelfer', 'Ácaros en época seca'), abq('pyrazol-pro', 'Antracnosis (alternativa sistémica)'), abq('bakteryn-cu', 'Bacteriosis si hay manchas aceitosas'), fut('fosfimax-cu', 'Defensas con fosfito y cobre (bacteriosis y hongos)')] },
     { d: 270, labor: 'Cosecha continua', objetivo: 'Controlar sin residuos en el fruto.',
       practicas: ['Coseche con tijera y pedúnculo; no deje frutos sobremaduros en la planta.'],
       opciones: [mq('trichoderma', 'Secadera: refuerzo cada 4 meses', true), mq('cebo', 'Moscas de la fruta (cebo, no en cobertura)'), abq('vital-protec', 'Complemento: defensas de la planta')] },
@@ -451,7 +453,7 @@ export function sanidad(ctx, pais, info = {}) {
   const P = PAISES[p];
   const ej = (x) => (x.ej == null ? '' : typeof x.ej === 'string' ? x.ej : x.ej[p]);
   // La mejor opción primero (sea de Agro Biolquim o del mercado); después las alternativas en su orden.
-  const ordenar = (l) => [...l.filter((x) => x.mejor), ...l.filter((x) => !x.mejor)].map((x) => ({ ...x, ej: ej(x) }));
+  const ordenar = (l) => [...l.filter((x) => x.mejor), ...l.filter((x) => !x.mejor)].map((x) => ({ ...x, ej: ej(x), ...(x.origen === 'futureco' ? { nombre: x.local?.[p] || x.nombre, ia: x.comp } : {}) }));
   return {
     cultivo: ctx.c.id, titulo: prog.titulo, pais: p, bandera: P.bandera, registro: P.registro, donde: P.donde,
     plagas: prog.plagas,

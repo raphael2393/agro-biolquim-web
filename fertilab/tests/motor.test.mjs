@@ -75,7 +75,7 @@ test('sanidad: en cada labor van primero las mejores opciones, sean o no de Agro
       const k = e.opciones.findIndex((x) => !x.mejor);
       if (k >= 0) assert.ok(e.opciones.slice(k).every((x) => !x.mejor), `${cultivo} · ${e.labor}: una «mejor» quedó detrás de una alternativa`);
       if (e.opciones.length) assert.ok(e.opciones[0].mejor, `${cultivo} · ${e.labor}: sin mejor opción`);
-      for (const x of e.opciones) assert.ok(x.origen === 'abq' ? x.nombre && x.dosis : x.m && x.ej, `${cultivo} · ${x.id}`);
+      for (const x of e.opciones) assert.ok(x.origen === 'mercado' ? x.m && x.ej : x.nombre && x.dosis, `${cultivo} · ${x.id}`);
     }
   }
 });
@@ -203,4 +203,22 @@ test('aguacate, mango, tomate de árbol y granadilla: fenología, sanidad y aler
   assert.equal(gr.plan.length, 4);
   assert.ok(gr.sanidad.alertas.some((a) => /secadera/.test(a)) && gr.sanidad.alertas.some((a) => /rajado/.test(a)));
   assert.ok(gr.sanidad.plagas.some((p) => p.id === 'secadera'));
+});
+
+test('Futureco: correctores según el análisis, con el nombre comercial de cada país', () => {
+  const base2 = { suelo: { ph: 5.2, mo: 1, ca: 1.5, mg: 0.4, k: 0.1, b: 0.2, zn: 0.8, p: 5, ce: 3 }, foliar: {} };
+  const co = analizar({ datos: { cultivo: 'tomate_inv', rend: 150, area: 0.1, pais: 'Colombia' }, ...base2 }).futureco;
+  const ec = analizar({ datos: { cultivo: 'tomate_inv', rend: 150, area: 0.1, pais: 'Ecuador' }, ...base2 }).futureco;
+  const ids = co.lista.map((p) => p.id);
+  for (const id of ['defender-calbor', 'ecosalt', 'defender-active-mg', 'defender-active-zn', 'fosmobac']) assert.ok(ids.includes(id), id);
+  assert.equal(co.lista.find((p) => p.id === 'defender-active-mg').nombrePais, 'Nutristim Active Mg');
+  assert.equal(ec.lista.find((p) => p.id === 'defender-active-mg').nombrePais, 'Vitalem Active Mg');
+  for (const p of co.lista) assert.ok(p.comp && p.dosis && p.motivos.length && p.url.startsWith('https://www.futurecobioscience.com/p/'), p.id);
+  // Solo Ca bajo → Defender Ca (Nutristim Ca en Colombia); pH alto → hierro EDDHA (Master)
+  const ca = analizar({ datos: { cultivo: 'tomate', rend: 60, area: 1, pais: 'Colombia' }, suelo: { ph: 6.3, ca: 2, mg: 1.2, k: 0.5, b: 1, zn: 3, mo: 4, p: 30 }, foliar: {} }).futureco;
+  assert.equal(ca.lista[0].nombrePais, 'Nutristim Ca');
+  const alc = analizar({ datos: { cultivo: 'aguacate', rend: 12, area: 1 }, suelo: { ph: 7.9 }, foliar: {} }).futureco;
+  assert.ok(alc.lista.some((p) => p.id === 'master'));
+  const S = analizar({ datos: { cultivo: 'aguacate', rend: 12, area: 1 }, suelo: { ph: 6 }, foliar: {} }).sanidad;
+  assert.ok(S.etapas[0].opciones.some((x) => x.origen === 'futureco' && x.id === 'fosfimax-40-20' && x.mejor));
 });
