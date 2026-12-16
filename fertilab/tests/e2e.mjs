@@ -109,19 +109,32 @@ for (const vista of [{ width: 1280, height: 900 }, { width: 390, height: 844 }])
   await page.goto(`${BASE}#/informe/tom1`);
   await page.getByRole('heading', { name: /Sanidad.*Tomate bajo invernadero/ }).waitFor();
   const tt = await page.textContent('main');
-  for (const x of ['Lo que dice su análisis sobre la sanidad', 'pudrición apical', 'Tuta absoluta', 'Oxatiapiprolina', 'Preparación del invernadero', 'la mejor', 'kg/ha por semana', 'Fertirriego: 20 semanas', 'Corrección con el portafolio Futureco Bioscience', 'Nutristim Ca', 'NoFly']) if (!tt.includes(x)) throw new Error(`Falta en tomate: ${x}`);
+  for (const x of ['Lo que dice su análisis sobre la sanidad', 'pudrición apical', 'Tuta absoluta', 'Oxatiapiprolina', 'Preparación del invernadero', 'la mejor', 'kg/ha por semana', 'Fertirriego: 20 semanas', 'Corrección con el portafolio Futureco Bioscience', 'Nutristim Ca', 'NoFly', 'Programa Futureco por etapa del cultivo (Colombia)', 'Frudestim', 'Citogrower', 'Botamisol Pro 80', 'ImproRoot', 'Cromaliv', 'Solar Protect', 'corrige', 'preventivo']) if (!tt.includes(x)) throw new Error(`Falta en tomate: ${x}`);
   if (out) await page.locator('.alerta-san').screenshot({ path: `${out}/tomate-alertas-${tag}.png` });
+  if (out) await page.locator('h2#programa-futureco').screenshot({ path: `${out}/programa-tit-${tag}.png` });
+  if (out) await page.locator('h2#programa-futureco ~ .tarjeta.san').nth(2).screenshot({ path: `${out}/programa-flor-${tag}.png` });
   if (out) await page.locator('.tarjeta.san').nth(5).screenshot({ path: `${out}/tomate-llenado-${tag}.png` });
   const [dt] = await Promise.all([page.waitForEvent('download'), page.click('#pdf')]);
   const rt = join(mkdtempSync(join(tmpdir(), 'fl-')), 't.pdf'); await dt.saveAs(rt);
   if (out) writeFileSync(`${out}/plan-tomate-${tag}.pdf`, await (await import('node:fs/promises')).readFile(rt));
   const tpt = execFileSync('pdftotext', ['-layout', rt, '-'], { encoding: 'utf8' });
-  for (const x of ['Tomate bajo invernadero', 'LA MEJOR', 'Tuta absoluta', 'pudrición apical', 'Futureco Bioscience', 'Nutristim Ca']) if (!tpt.includes(x)) throw new Error(`Falta en el PDF de tomate: ${x}`);
+  for (const x of ['Tomate bajo invernadero', 'LA MEJOR', 'Tuta absoluta', 'pudrición apical', 'Futureco Bioscience', 'Nutristim Ca', 'Programa Futureco por etapa', 'Frudestim', 'Citogrower', 'PREVENTIVO', 'CORRIGE']) if (!tpt.includes(x)) throw new Error(`Falta en el PDF de tomate: ${x}`);
   await page.goto(`${BASE}#/informe/mai1`);
   await page.getByRole('heading', { name: /Sanidad.*Maíz/ }).waitFor();
   const tm = await page.textContent('main');
-  for (const x of ['Gusano cogollero', '20% de plantas con daño fresco', 'pudrición de tallo', 'Pyrazol Pro', 'Floración (VT–R1']) if (!tm.includes(x)) throw new Error(`Falta en maíz: ${x}`);
+  for (const x of ['Gusano cogollero', '20% de plantas con daño fresco', 'pudrición de tallo', 'Pyrazol Pro', 'Floración (VT–R1', 'Programa Futureco por etapa del cultivo (Ecuador)', 'Vitalem Active Zn', 'Botamisol Pro 80']) if (!tm.includes(x)) throw new Error(`Falta en maíz: ${x}`);
   if (out) await page.locator('.tarjeta.san').nth(4).screenshot({ path: `${out}/maiz-v8-${tag}.png` });
+  // Catálogo completo Futureco
+  await page.goto(`${BASE}#/futureco/Colombia`);
+  await page.getByRole('heading', { name: 'Portafolio Futureco Bioscience' }).waitFor();
+  const nf = await page.locator('#catFut tr.fila-cat').count();
+  if (nf !== 64) throw new Error(`El catálogo tiene ${nf} productos`);
+  const tc = await page.textContent('main');
+  for (const x of ['Nutristim Active Zn', 'Vitalem Active Zn', 'Frudestim', 'Citogrower', 'Botamisol 45', 'ImproRoot', 'Solar Protect', 'Nutristim Ca', 'Vitalem Ca']) if (!tc.includes(x)) throw new Error(`Falta en el catálogo: ${x}`);
+  await page.fill('#buscaFut', 'cuaje');
+  const vis = await page.locator('#catFut tr.fila-cat:not([hidden])').count();
+  if (!(vis > 0 && vis < 64)) throw new Error(`Búsqueda del catálogo: ${vis}`);
+  if (out) await page.screenshot({ path: `${out}/catalogo-${tag}.png` });
   await ctx.close();
 }
 await browser.close();

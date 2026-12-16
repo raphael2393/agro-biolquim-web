@@ -4,7 +4,7 @@ import { NIVELES, PERFILES, MO, CICE, EQ, nivel, clasePH, claseTextural, grupoTe
 import { complementos } from './agrobiolquim.js';
 import { moleculas } from './mercado.js';
 import { sanidad } from './sanidad.js';
-import { futureco } from './futureco.js';
+import { futureco, programaFutureco } from './futureco.js';
 
 const num = (v) => { if (v === '' || v == null) return null; const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -540,6 +540,7 @@ export function analizar(entrada) {
   R.mercado = moleculas(R, ctx, ctx.d.pais);
   R.sanidad = san;
   R.futureco = futureco(R, ctx, ctx.d.pais);
+  R.programaFut = programaFutureco(R, ctx, ctx.d.pais);
   return R;
 }
 
