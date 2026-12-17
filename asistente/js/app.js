@@ -8,6 +8,7 @@ import * as A from './agro.js';
 import * as F from './fotos.js';
 import * as CL from './clima.js';
 import * as V from './voz.js';
+import { PORTAFOLIO, imagenPortafolio, fichaPortafolio } from './portafolio.js';
 import { $, $$, esc, toast, confirmar, descargar } from './ui.js';
 
 const nube = new Nube(NUBE);
@@ -31,8 +32,13 @@ const resumenProductos = (a) => (a.productos || []).map((p) => `${p.nombre}${p.d
 const ESTADOS = { vencida: ['Vencida', 'rojo'], hoy: ['Hoy', 'dorado'], semana: ['Esta semana', 'verde'], programada: ['Programada', ''] };
 
 /* Opciones de producto: mis productos + ingredientes activos del mercado + otro. */
-const productoOpts = (sel = '') => { const mp = S.misProductos(); return `<option value="">— Elegir producto —</option>
-  ${mp.length ? `<optgroup label="Mis productos">${[...mp].sort((a, b) => a.nombre.localeCompare(b.nombre)).map((m) => `<option value="p:${m.id}"${sel === 'p:' + m.id ? ' selected' : ''}>${esc(m.nombre)}${m.ingrediente ? ` (${esc(m.ingrediente)})` : ''}</option>`).join('')}</optgroup>` : ''}
+const productoOpts = (sel = '') => {
+  const mp = [...S.misProductos()].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const op = (m) => `<option value="p:${m.id}"${sel === 'p:' + m.id ? ' selected' : ''}>${esc(m.nombre)}${m.ingrediente ? ` (${esc(m.ingrediente.length > 60 ? m.ingrediente.slice(0, 58) + '…' : m.ingrediente)})` : ''}</option>`;
+  const propios = mp.filter((m) => !m.catalogo), agb = mp.filter((m) => m.catalogo);
+  return `<option value="">— Elegir producto —</option>
+  ${propios.length ? `<optgroup label="Mis productos">${propios.map(op).join('')}</optgroup>` : ''}
+  ${agb.length ? `<optgroup label="Portafolio Agrobiolquim">${agb.map(op).join('')}</optgroup>` : ''}
   ${MOLS.map(([g, l]) => `<optgroup label="${g} del mercado (ingrediente activo)">${l.map(([n]) => `<option value="m:${esc(n)}"${sel === 'm:' + n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}
   <option value="x"${sel === 'x' ? ' selected' : ''}>Otro producto (escribir)…</option>`; };
 const grupoOpts = (sel = '') => `<option value="">Grupo (si lo sabe)</option>${Object.entries(MOA).map(([g, t]) => `<option value="${g}"${g === sel ? ' selected' : ''}>${g} · ${esc(t)}</option>`).join('')}`;
@@ -390,13 +396,13 @@ function pintarFotos(raiz) {
 /* ============================================================ Aplicación */
 /* Datos del producto propio para la mezcla: dosis de etiqueta, carencia, reingreso y precio. */
 const datosPropio = (ref) => {
-  const m = ref?.startsWith('p:') ? S.misProductos().find((x) => x.id === ref.slice(2)) : null;
+  const m = ref?.startsWith('p:') ? S.producto(ref.slice(2)) : null;
   if (!m) return null;
   return { dosisN: m.dosisN || A.leerDosisTexto(m.dosis), carencia: m.carencia ?? null, reingreso: m.reingreso ?? null, precio: A.precioPorUnidad(m), toxicidad: m.toxicidad || '' };
 };
 function filaProducto(p = {}) {
   let ref = p.ref || '';
-  if (ref.startsWith('p:') && !S.misProductos().some((m) => m.id === ref.slice(2))) ref = 'x';
+  if (ref.startsWith('p:')) { const pr = S.producto(ref.slice(2)); ref = pr && S.misProductos().some((m) => m.id === pr.id) ? `p:${pr.id}` : 'x'; }
   const dz = p.dosisN || A.leerDosisTexto(p.dosis);
   const textoViejo = !p.dosisN && p.dosis && !A.leerDosisTexto(p.dosis) ? p.dosis : '';
   return `<div class="prod" data-ref="${esc(ref)}">
@@ -946,31 +952,51 @@ function pintarIA(r, ctx) {
 /* ============================================================ Mis productos */
 function listaProductos() {
   const mp = [...S.misProductos()].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const nAgb = mp.filter((m) => m.catalogo).length;
+  const filtro = S.verPortafolio() ? sessionStorage.getItem('agb-filtro-prod') || 'todos' : 'todos';
   main.innerHTML = `
     <div class="titulo"><h1>Mis productos</h1><a class="btn primario" href="#/productos/nuevo">＋ Nuevo producto</a></div>
-    <p class="muted">Registre los productos que usted maneja con su ingrediente activo y su grupo FRAC / IRAC. La app los usa al registrar aplicaciones y para recomendar la rotación.</p>
-    ${mp.length ? `<div class="buscador"><input id="qp" type="search" placeholder="🔎 Buscar producto o ingrediente activo" aria-label="Buscar producto"></div>
-    <div id="lp" class="resultados"></div>` : '<p class="vacio">Aún no hay productos. Use «Nuevo producto» para agregar el primero.</p>'}`;
-  if (!mp.length) return;
+    <p class="muted">Los productos que usted maneja, con su ingrediente activo y su grupo FRAC / IRAC. La app los usa al registrar aplicaciones, para calcular la mezcla y los costos y para recomendar la rotación.</p>
+    ${S.verPortafolio() ? `<div class="alerta portafolio"><img src="img/logo.png" alt="" width="40" height="40"><span><b>Portafolio Agrobiolquim incluido (${PORTAFOLIO.length} productos)</b> con composición, dosis y presentación de la página web. Toque un producto para ver la ficha y agregarle su <b>precio</b> y la <b>carencia</b> de la etiqueta.</span></div>` : ''}
+    <div class="filtros" role="group" aria-label="Filtrar productos" ${S.verPortafolio() ? '' : 'hidden'}>${[['todos', `Todos (${mp.length})`], ['agb', `Portafolio Agrobiolquim (${nAgb})`], ['mios', `Míos (${mp.length - nAgb})`]].map(([k, t]) => `<button type="button" class="chip-f${k === filtro ? ' activo' : ''}" data-f="${k}">${t}</button>`).join('')}</div>
+    <div class="buscador"><input id="qp" type="search" placeholder="🔎 Buscar producto, ingrediente o uso" aria-label="Buscar producto"></div>
+    <div id="lp" class="resultados"></div>
+    <label class="check"><input type="checkbox" id="ver-agb" ${S.verPortafolio() ? 'checked' : ''}> Mostrar el portafolio Agrobiolquim en mis productos</label>`;
+  let f = filtro;
   const pintar = () => {
     const q = C.normal($('#qp').value);
-    const r = mp.filter((m) => !q || C.normal(`${m.nombre} ${m.ingrediente}`).includes(q));
-    $('#lp').innerHTML = r.map((m) => `<a class="fila-ag" href="#/productos/${m.id}"><span class="avatar">${m.tipo === 'proteccion' ? '🛡️' : '🌱'}</span>
-      <span><b>${esc(m.nombre)}</b><small>${esc(m.ingrediente || 'Sin ingrediente activo')} ${(m.grupos || []).map(chip).join(' ')}</small>
-      <small>${esc(TIPOS[m.tipo]?.split(' (')[0] || '')}${(m.usos || []).length ? ' · ' + esc(m.usos.map((u) => PROBLEMAS[u]).join(', ')) : ''}${m.dosis ? ' · ' + esc(m.dosis) : ''}${m.carencia != null ? ` · carencia ${esc(m.carencia)} d` : ''}${m.precioEnvase != null ? ` · $${esc(A.fmt(m.precioEnvase))}` : ''}</small></span></a>`).join('') || '<p class="vacio">Ningún producto coincide.</p>';
+    const r = mp.filter((m) => (f === 'todos' || (f === 'agb') === !!m.catalogo) && (!q || C.normal(`${m.nombre} ${m.ingrediente} ${m.descripcion || ''} ${m.uso || ''}`).includes(q)));
+    $('#lp').innerHTML = r.map((m) => `<a class="fila-ag" href="#/productos/${m.id}">${m.catalogo ? `<span class="avatar foto-prod"><img src="${imagenPortafolio(m.catalogo)}" alt="" loading="lazy"></span>` : `<span class="avatar">${m.tipo === 'proteccion' ? '🛡️' : '🌱'}</span>`}
+      <span><b>${esc(m.nombre)}</b>${m.catalogo ? ' <span class="etq agb">Agrobiolquim</span>' : ''}<small>${esc(m.descripcion || m.ingrediente || 'Sin ingrediente activo')} ${(m.grupos || []).map(chip).join(' ')}</small>
+      <small>${esc(TIPOS[m.tipo]?.split(' (')[0] || '')}${(m.usos || []).length ? ' · ' + esc(m.usos.map((u) => PROBLEMAS[u]).join(', ')) : ''}${m.dosis ? ' · ' + esc(m.dosis) : ''}${m.carencia != null ? ` · carencia ${esc(m.carencia)} d` : ''}${m.precioEnvase != null ? ` · $${esc(A.fmt(m.precioEnvase))}` : ''}</small></span></a>`).join('') || `<p class="vacio">${mp.length ? 'Ningún producto coincide.' : 'Aún no hay productos. Use «Nuevo producto» para agregar el primero.'}</p>`;
   };
+  main.querySelector('.filtros').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    f = b.dataset.f; sessionStorage.setItem('agb-filtro-prod', f);
+    $$('.chip-f').forEach((x) => x.classList.toggle('activo', x === b)); pintar();
+  });
+  $('#ver-agb').onchange = (e) => { S.guardarAjustes({ portafolio: e.target.checked }); listaProductos(); };
   $('#qp').addEventListener('input', pintar); pintar();
 }
 
 function formProducto(id) {
-  const m = id ? S.misProductos().find((x) => x.id === id) : null;
+  const m = id ? S.producto(id) : null;
   if (id && !m) { location.hash = '#/productos'; return; }
+  const virtual = S.esDelPortafolio(m);
   const x = m || { tipo: 'proteccion', grupos: [], usos: [] };
   const dz = x.dosisN || A.leerDosisTexto(x.dosis);
   const molOpts = MOLS.flatMap(([, l]) => l.map(([n]) => `<option value="${esc(n)}">`)).join('');
   main.innerHTML = `
     <a class="volver" href="#/productos">← Mis productos</a>
-    <h1>${m ? 'Editar producto' : 'Nuevo producto'}</h1>
+    <h1>${m ? (m.catalogo ? esc(m.nombre) : 'Editar producto') : 'Nuevo producto'}</h1>
+    ${m?.catalogo ? `<div class="tarjeta ficha-agb">
+      <img src="${imagenPortafolio(m.catalogo)}" alt="Envase de ${esc(m.nombre)}" width="120" height="120">
+      <div><span class="etq agb">Portafolio Agrobiolquim</span>${m.organico ? ' <span class="etq">Orgánico</span>' : ''}
+        <p><b>${esc(m.descripcion || '')}</b></p><p class="muted">${esc(m.uso || '')}</p>
+        ${m.dosisNota ? `<p class="muted">Dosis: ${esc(m.dosis || '')} · ${esc(m.dosisNota)}</p>` : ''}${m.presentacion ? `<p class="muted">Presentación: ${esc(m.presentacion)}</p>` : ''}
+        <a class="btn chico" href="${fichaPortafolio(m.catalogo)}" target="_blank" rel="noopener">📄 Ver ficha técnica</a></div>
+    </div>
+    <p class="muted">${virtual ? 'Complete el <b>precio</b> y, en los productos de protección, la <b>carencia</b> y el <b>reingreso</b> de la etiqueta, y toque «Guardar producto»: quedará en sus productos con esos datos.' : 'Usted ya guardó este producto con sus datos (precio, carencia…).'}</p>` : ''}
     <form id="f" class="tarjeta formulario" novalidate>
       <div class="rejilla">
         <label>Nombre comercial *<input name="nombre" required value="${esc(x.nombre || '')}"></label>
@@ -1012,7 +1038,7 @@ function formProducto(id) {
       <div class="pie-form">
         <button class="btn primario" type="submit">Guardar producto</button>
         <a class="btn" href="#/productos">Cancelar</a>
-        ${m ? '<button type="button" class="btn peligro" id="borrar">Eliminar</button>' : ''}
+        ${m && !virtual ? `<button type="button" class="btn peligro" id="borrar">${m.catalogo ? 'Volver a la ficha original' : 'Eliminar'}</button>` : ''}
       </div>
     </form>`;
   const f = $('#f');
@@ -1029,7 +1055,10 @@ function formProducto(id) {
   };
   f.addEventListener('input', actual); f.addEventListener('change', actual); actual();
   $('#sug-g').addEventListener('click', (e) => { const b = e.target.closest('#usar-g'); if (!b) return; const gs = b.dataset.g.split('|'); f.elements.g1.value = gs[0] || ''; f.elements.g2.value = gs[1] || ''; });
-  if (m) $('#borrar').onclick = async () => { if (await confirmar(`¿Eliminar ${m.nombre}? Las aplicaciones ya registradas lo conservan.`)) { S.borrar('productos', m.id); toast('Producto eliminado'); location.hash = '#/productos'; } };
+  if (m && !virtual) $('#borrar').onclick = async () => {
+    if (!await confirmar(m.catalogo ? `¿Borrar sus datos de ${m.nombre} (precio, carencia…) y volver a la ficha del portafolio?` : `¿Eliminar ${m.nombre}? Las aplicaciones ya registradas lo conservan.`, m.catalogo ? 'Sí, volver a la ficha' : 'Sí, eliminar')) return;
+    S.borrar('productos', m.id); toast(m.catalogo ? 'Se restauró la ficha del portafolio' : 'Producto eliminado'); location.hash = '#/productos';
+  };
   f.onsubmit = async (e) => {
     e.preventDefault();
     const v = (n) => f.elements[n].value.trim();
@@ -1039,7 +1068,8 @@ function formProducto(id) {
     if (prot && !grupos.length && !await confirmar('No indicó el grupo de modo de acción: la app no podrá tenerlo en cuenta en la rotación. ¿Guardar igual?')) return;
     const nOrNull = (n) => (v(n) === '' ? null : Number(v(n).replace(',', '.')));
     const dosisN = nOrNull('dValor') > 0 ? { valor: nOrNull('dValor'), unidad: v('dUnidad'), base: v('dBase') } : null;
-    S.guardarProducto({ ...(m || {}), nombre: v('nombre'), ingrediente: v('ingrediente'), tipo: v('tipo'), dosisN, dosis: dosisN ? A.textoDosis(dosisN) : (m?.dosis || ''), marca: v('marca'), grupos,
+    const base = virtual ? { catalogo: m.catalogo, descripcion: m.descripcion, uso: m.uso, dosisNota: m.dosisNota, presentacion: m.presentacion, organico: m.organico } : (m || {});
+    S.guardarProducto({ ...base, nombre: v('nombre'), ingrediente: v('ingrediente'), tipo: v('tipo'), dosisN, dosis: dosisN ? A.textoDosis(dosisN) : (m?.dosis || ''), marca: v('marca'), grupos,
       usos: prot ? $$('[name=usos]:checked', f).map((c) => c.value) : [], notas: v('notas'),
       carencia: nOrNull('carencia'), reingreso: nOrNull('reingreso'), toxicidad: v('toxicidad'),
       envaseCantidad: nOrNull('envaseCantidad'), envaseUnidad: v('envaseUnidad'), precioEnvase: nOrNull('precioEnvase') });

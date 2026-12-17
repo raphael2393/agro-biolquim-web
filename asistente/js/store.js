@@ -1,6 +1,8 @@
 /* Almacenamiento: todo se guarda primero en este dispositivo (funciona sin internet).
    Cada cambio queda en una lista de pendientes que sync.js sube a la nube cuando hay conexión.
    La clave de la IA se guarda aparte y nunca va en los respaldos ni en la nube. */
+import { PORTAFOLIO } from './portafolio.js';
+
 const CLAVE = 'asistente-agrobiolquim-v1';
 const CLAVE_IA = 'asistente-agrobiolquim-ia';
 const CLAVE_PEND = 'asistente-agrobiolquim-pendientes';
@@ -72,7 +74,27 @@ export const guardarAgricultor = (a) => upsert('agricultores', a);
 export const guardarAplicacion = (a) => upsert('aplicaciones', a);
 export const guardarSeguimiento = (s) => upsert('seguimientos', s);
 export const guardarProducto = (p) => upsert('productos', p);
-export const misProductos = () => cargar().productos || [];
+/* Mis productos = los guardados por el ingeniero + el portafolio Agrobiolquim (incluido en la app, no se sincroniza).
+   Si el ingeniero edita un producto del portafolio (precio, carencia…), se guarda una copia propia con «catalogo»
+   que reemplaza a la del portafolio. */
+export const productosGuardados = () => cargar().productos || [];
+export const verPortafolio = () => cargar().ajustes.portafolio !== false;
+export function misProductos() {
+  const propios = productosGuardados();
+  if (!verPortafolio()) return propios;
+  const cubiertos = new Set(propios.map((p) => p.catalogo).filter(Boolean));
+  return [...propios, ...PORTAFOLIO.filter((p) => !cubiertos.has(p.catalogo))];
+}
+export const esDelPortafolio = (p) => !!p?.id?.startsWith('agb-');
+export function producto(id) {
+  if (!id) return null;
+  const g = productosGuardados();
+  const x = g.find((p) => p.id === id);
+  if (x) return x;
+  if (!id.startsWith('agb-')) return null;
+  const cat = id.slice(4);
+  return g.find((p) => p.catalogo === cat) || PORTAFOLIO.find((p) => p.id === id) || null;
+}
 
 export function borrar(lista, id) {
   const d = cargar(); d[lista] = d[lista].filter((x) => x.id !== id); guardar(); marcar(lista, id);

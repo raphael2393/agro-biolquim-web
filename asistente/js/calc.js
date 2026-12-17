@@ -96,7 +96,8 @@ const CLASE_MOL = Object.fromEntries(MOLS.flatMap(([clase, l]) => l.map(([n]) =>
 export function describirRef(ref, misProductos = []) {
   if (!ref) return null;
   if (ref.startsWith('p:')) {
-    const m = misProductos.find((x) => x.id === ref.slice(2));
+    const id = ref.slice(2);
+    const m = misProductos.find((x) => x.id === id) || (id.startsWith('agb-') ? misProductos.find((x) => x.catalogo === id.slice(4)) : null);
     return m ? { ref, nombre: m.nombre, ingrediente: m.ingrediente || '', grupos: [...(m.grupos || [])] } : null;
   }
   if (ref.startsWith('m:')) { const n = ref.slice(2); return { ref, nombre: n, ingrediente: n, grupos: [...(MOL_MAP[n] || [])] }; }
