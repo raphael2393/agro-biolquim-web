@@ -1,6 +1,6 @@
 # AgroControl (antes «Asistente Agrobiolquim»)
 
-Aplicación web (celular y computador, en español) para el trabajo de campo del ingeniero: registro de agricultores, aplicaciones con cálculo automático de la próxima fecha, dosis y costos, fecha segura de cosecha, receta en PDF, fotos con diagnóstico por IA, clima antes de aplicar, mapa de fincas con ruta de visitas, equipo de ingenieros y rotación de ingredientes activos con inteligencia artificial (Gemini). Funciona sin internet y sincroniza sola cuando vuelve la conexión.
+Aplicación web (celular y computador, en español) para el trabajo de campo del ingeniero: registro de agricultores, aplicaciones con cálculo automático de la próxima fecha, dosis y costos, fecha segura de cosecha, receta en PDF, fotos con diagnóstico por IA, clima antes de aplicar, mapa de fincas con ruta de visitas, equipo de ingenieros y rotación de ingredientes activos con inteligencia artificial (Gemini) y **asistente por voz** que llena los formularios. Funciona sin internet y sincroniza sola cuando vuelve la conexión.
 
 *Creada por Ing. Rafael Patiño.*
 
@@ -23,6 +23,7 @@ Dirección una vez publicada: `https://raphael2393.github.io/agro-biolquim-web/a
 | Equipo de ingenieros | Con la nube activa: el administrador crea un equipo y recibe un **código de 6 letras**; cada ingeniero se une con ese código. Todos ven los agricultores del equipo y el administrador ve en *Trabajo del equipo* las aplicaciones, seguimientos, agricultores nuevos, hectáreas y costo de cada ingeniero por semana, mes o total, con el detalle de cada uno. Puede quitar miembros (lo que registraron se conserva). |
 | Rotación con IA | Análisis local (sin internet) con los grupos FRAC/IRAC: repeticiones, grupos a evitar, sus productos y los ingredientes activos del mercado de otros grupos. Además, **plan con IA** (Gemini, de Google): plan de las próximas aplicaciones con fechas, mejores opciones del mercado y buenas prácticas; opcionalmente busca en internet las marcas disponibles en el país. Se puede enviar al agricultor por WhatsApp. |
 | Mis productos | Los productos que maneja el ingeniero: nombre comercial, ingrediente activo, grupos FRAC/IRAC, usos, dosis de etiqueta, carencia, reingreso, categoría toxicológica, presentación y precio (la app calcula el precio por litro o kilo). |
+| Voz (🎙️ Hablar con la IA) | Botón 🎙️ arriba en todas las pantallas. Se toca el micrófono, se dice el pedido y la app lo escribe; Gemini lo entiende y **llena el formulario** (nuevo agricultor, aplicación con productos y dosis, seguimiento), busca agricultores, abre pantallas o **responde consultas técnicas** (con opción de escucharlas en voz alta). Nada se guarda sin que el ingeniero lo revise. Además, los campos de texto (notas, observaciones, recomendaciones, buscadores, nombre, ubicación) tienen un botón 🎤 para dictar. |
 | Ajustes | Ingeniero, sesión de la nube, equipo, clave y modelo de Gemini, respaldos (descargar / restaurar). |
 
 ## Instalar como app
@@ -44,8 +45,11 @@ Las actualizaciones de la app web llegan solas a la app de Play Store: solo hay 
 
 ## Inteligencia artificial (Gemini)
 
-1. Crear una clave gratis en `aistudio.google.com/apikey` (el plan gratuito tiene un límite de consultas por día; para más, se activa la facturación en Google Cloud).
-2. En la app: *Ajustes → Inteligencia artificial (Gemini) → Guardar clave*. Con «Probar clave y ver modelos» se elige el modelo (por defecto `gemini-2.5-flash`).
+1. En la app: *Ajustes → Inteligencia artificial (Gemini) → 🔑 Abrir Google AI Studio* y entrar con la cuenta de Google.
+2. *Create API key* y copiar la clave (empieza con `AIza`). El plan gratuito tiene un límite de consultas por día; para más, se activa la facturación en Google Cloud.
+3. De vuelta en la app: *📋 Pegar → Conectar Gemini*. La app prueba la clave antes de guardarla y elige un modelo disponible (por defecto `gemini-2.5-flash`); con «Probar conexión y ver modelos» se puede cambiar.
+
+**Voz:** el dictado usa el reconocimiento de voz del celular (Chrome en Android, Safari en iPhone; español de Ecuador o Colombia según el país del ingeniero). Si el navegador no dicta, la app graba el audio y Gemini lo transcribe. Las dos formas necesitan internet. Para entender el pedido, Gemini recibe lo dicho, la fecha, los nombres de los agricultores con sus cultivos y los nombres de «Mis productos» (no cédulas ni celulares).
 
 La clave queda **solo en ese dispositivo** (no va en los respaldos ni en la nube) y la app llama a Gemini directamente desde el navegador; úsela solo en equipos propios. Con «Buscar en internet» Gemini consulta Google para confirmar marcas comerciales y muestra las fuentes.
 
@@ -71,9 +75,10 @@ Sin nube configurada, los datos quedan solo en ese navegador: use *Ajustes → R
 
 ```
 cd asistente
-npm test                                          # fechas, agenda, rotación, dosis, costos, carencia, ruta, clima, sincronización, equipo, Gemini
+npm test                                          # fechas, agenda, rotación, dosis, costos, carencia, ruta, clima, sincronización, equipo, Gemini, voz
 python3 -m http.server 8765 --directory ..        # en otra terminal
 NODE_PATH=$(npm root -g) node tests/e2e.mjs /tmp/capturas   # navegador, computador y celular (nube, Gemini, clima y mapa simulados; prueba sin internet)
+NODE_PATH=$(npm root -g) node tests/voz.e2e.mjs /tmp/capturas   # voz: dictado y Gemini simulados, formularios llenados por voz
 ```
 
 Las reglas de seguridad de la base de datos se prueban en un PostgreSQL vacío: `supabase/pruebas/stub.sql` (imita lo mínimo de Supabase), luego `schema.sql` y `supabase/pruebas/prueba.sql` (todas las filas deben salir `t`).
