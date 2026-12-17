@@ -3,7 +3,7 @@ const VERSION = 'agb-asist-v8';
 const PRECACHE = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/calc.js', 'js/datos.js', 'js/ia.js', 'js/sync.js', 'js/config.js',
-  'js/ui.js', 'js/agro.js', 'js/fotos.js', 'js/clima.js', 'js/receta.js', 'js/mapa.js',
+  'js/ui.js', 'js/agro.js', 'js/fotos.js', 'js/clima.js', 'js/receta.js', 'js/mapa.js', 'js/voz.js',
   'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'img/logo.png', 'img/favicon.png', 'img/icon-192.png', 'img/icon-512.png', 'img/icon-maskable-192.png', 'img/icon-maskable-512.png',
 ];

@@ -129,4 +129,80 @@ export async function diagnosticar({ apiKey, modelo, ctx, fotos }, f = fetch) {
   try { return extraerJSON(texto); } catch { return { resumen: texto, urgencia: 'media', posibles: [], acciones: [], confirmar_en_campo: [] }; }
 }
 
+/* ---------- Voz: transcripción del audio grabado ---------- */
+export async function transcribir({ apiKey, modelo, audio }, f = fetch) {
+  const cuerpo = {
+    contents: [{ role: 'user', parts: [
+      { inline_data: { mime_type: audio.mime, data: audio.base64 } },
+      { text: 'Transcribe exactamente lo que dice este audio, en español, con buena ortografía y puntuación. Escribe los números con cifras (cédulas, celulares, dosis, porcentajes). Devuelve solo el texto, sin comillas ni comentarios. Si no se entiende nada, devuelve un texto vacío.' },
+    ] }],
+    generationConfig: { temperature: 0 },
+  };
+  const j = await llamar(apiKey, `models/${encodeURIComponent(modelo || MODELO_PREDETERMINADO)}:generateContent`, cuerpo, f);
+  return (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(' ').trim();
+}
+
+/* ---------- Voz: entender el pedido del ingeniero ---------- */
+export const ACCIONES = ['nuevo_agricultor', 'registrar_aplicacion', 'seguimiento', 'buscar_agricultor', 'abrir_pantalla', 'pregunta', 'no_entendido'];
+export const PANTALLAS = ['inicio', 'agricultores', 'semana', 'mapa', 'productos', 'rotacion', 'equipo', 'ajustes', 'ingeniero'];
+const S_ = (extra = {}) => T('STRING', extra);
+const N_ = () => T('NUMBER');
+function esquemaPedido(op) {
+  return T('OBJECT', {
+    required: ['accion', 'entendido'],
+    propertyOrdering: ['accion', 'entendido', 'agricultor', 'lote', 'aplicacion', 'seguimiento', 'busqueda', 'pantalla', 'respuesta', 'faltan'],
+    properties: {
+      accion: S_({ enum: ACCIONES }),
+      entendido: S_(),
+      agricultor: T('OBJECT', { properties: { nombre: S_(), cedula: S_(), celular: S_(), ubicacion: S_(), pais: S_({ enum: ['Ecuador', 'Colombia'] }), notas: S_() } }),
+      lote: T('OBJECT', { properties: { cultivo: S_({ enum: op.cultivos }), nombre: S_(), extension: N_(), unidad: S_({ enum: ['ha', 'm²', 'cuadras', 'fanegadas', 'plantas'] }), variedad: S_() } }),
+      aplicacion: T('OBJECT', { properties: {
+        fecha: S_(), tipo: S_({ enum: op.tipos }), problema: S_({ enum: op.problemas }), frecuencia: S_({ enum: op.frecuencias }), dias: N_(),
+        area: N_(), agua_ha: N_(), notas: S_(),
+        productos: T('ARRAY', { items: T('OBJECT', { required: ['nombre'], properties: { nombre: S_(), dosis: N_(), unidad: S_({ enum: op.unidades }), base: S_({ enum: op.bases }), carencia: N_() } }) }),
+      } }),
+      seguimiento: T('OBJECT', { properties: { fecha: S_(), estado: S_({ enum: ['Bueno', 'Regular', 'Malo'] }), etapa: S_({ enum: op.etapas }), problemas: S_(), incidencia: N_(), observaciones: S_(), recomendaciones: S_() } }),
+      busqueda: S_(),
+      pantalla: S_({ enum: PANTALLAS }),
+      respuesta: S_(),
+      faltan: T('ARRAY', { items: S_() }),
+    },
+  });
+}
+const SISTEMA_VOZ = `Eres el asistente de voz de AgroControl, una app de campo para ingenieros agrónomos de Ecuador y Colombia. Recibes lo que el ingeniero dijo (dictado por voz, puede tener errores de transcripción) y decides qué quiere hacer:
+- nuevo_agricultor: registrar un agricultor (nombre, cédula, celular, ubicación, cultivo y extensión).
+- registrar_aplicacion: anotar una aplicación de productos (agricultor, cultivo, fecha, productos con dosis, frecuencia).
+- seguimiento: anotar la visita semanal (estado, etapa, plagas o enfermedades observadas, incidencia, observaciones, recomendaciones).
+- buscar_agricultor: ver o buscar a un agricultor.
+- abrir_pantalla: ir a una pantalla de la app (agenda/inicio, agricultores, historial de la semana, mapa o ruta, productos, rotación, equipo, ajustes, ingeniero).
+- pregunta: una consulta técnica agronómica; responde en "respuesta".
+- no_entendido: si no se entiende.
+Reglas:
+- Usa solo lo que el ingeniero dijo. No inventes datos: deja vacío lo que no dijo y anótalo en "faltan" (en palabras sencillas).
+- "entendido": una frase corta que resuma lo que entendiste, para que el ingeniero lo confirme.
+- Fechas en formato AAAA-MM-DD. "hoy", "ayer", "el lunes" se calculan desde la fecha de hoy que se te entrega.
+- Números con cifras. Cédulas y celulares solo con dígitos (corrige "cero nueve nueve..." a 099...).
+- El nombre del agricultor escríbelo como en la lista de agricultores registrados si es el mismo (aunque el dictado lo escriba distinto).
+- Dosis: "dos kilos por caneca" = dosis 2, unidad kg, base 200L; "100 cc por bomba" = base 20L; "por hectárea" = ha; "por litro" = L1; "por 100 litros" = 100L. "Centímetros cúbicos" o "c.c." = cc; "mililitros" = ml; "gramos" = g.
+- Frecuencia: "cada 8 días" o "cada semana" = semanal; "cada 15 días" = quincenal; "cada mes" = mensual; otro número de días = personalizada con "dias".
+- Tipo: fungicidas, insecticidas, acaricidas y bactericidas = proteccion; foliares, bioestimulantes y abonos = nutricion; drench al suelo = suelo.
+- Para "pregunta": responde como ingeniero agrónomo, en español sencillo, máximo 8 frases, con manejo integrado; nombra grupos FRAC o IRAC cuando sirva y recuerda respetar la etiqueta y la carencia. Si depende del registro en el país, dilo.`;
+
+export async function interpretar({ apiKey, modelo, texto, ctx, opciones }, f = fetch) {
+  const cuerpo = {
+    systemInstruction: { parts: [{ text: SISTEMA_VOZ }] },
+    contents: [{ role: 'user', parts: [{ text: `Datos de la app:\n${JSON.stringify(ctx, null, 1)}\n\nLo que dijo el ingeniero:\n"""${texto}"""` }] }],
+    generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: esquemaPedido(opciones) },
+  };
+  const j = await llamar(apiKey, `models/${encodeURIComponent(modelo || MODELO_PREDETERMINADO)}:generateContent`, cuerpo, f);
+  if (j.promptFeedback?.blockReason) throw new ErrorIA('Gemini no pudo procesar este pedido. Dígalo de otra forma.');
+  const c = j.candidates?.[0];
+  if (!c) throw new ErrorIA('Gemini no devolvió respuesta. Intente de nuevo.');
+  const t = (c.content?.parts || []).map((p) => p.text || '').join('\n');
+  let r;
+  try { r = extraerJSON(t); } catch { r = { accion: 'pregunta', entendido: '', respuesta: t }; }
+  if (!ACCIONES.includes(r.accion)) r.accion = 'no_entendido';
+  return r;
+}
+
 export const mensajeError = (e) => e?.message || String(e);

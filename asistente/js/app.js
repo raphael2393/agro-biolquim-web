@@ -7,6 +7,7 @@ import { Nube } from './sync.js';
 import * as A from './agro.js';
 import * as F from './fotos.js';
 import * as CL from './clima.js';
+import * as V from './voz.js';
 import { $, $$, esc, toast, confirmar, descargar } from './ui.js';
 
 const nube = new Nube(NUBE);
@@ -50,7 +51,7 @@ const ORBITA = `<div class="orbita" aria-hidden="true">
 const RUTAS = [
   [/^#\/?$/, inicio, 'inicio'],
   [/^#\/agricultores$/, listaAgricultores, 'agricultores'],
-  [/^#\/agricultor\/nuevo$/, () => formAgricultor(), 'agricultores'],
+  [/^#\/agricultor\/nuevo(?:\?.*)?$/, () => formAgricultor(), 'agricultores'],
   [/^#\/agricultor\/([^/]+)\/editar$/, (id) => formAgricultor(id), 'agricultores'],
   [/^#\/agricultor\/([^/?]+)(?:\?.*)?$/, fichaAgricultor, 'agricultores'],
   [/^#\/aplicacion\/nueva(?:\?.*)?$/, () => formAplicacion(), 'aplicacion'],
@@ -64,12 +65,14 @@ const RUTAS = [
   [/^#\/semana(?:\?.*)?$/, semana, 'semana'],
   [/^#\/mapa$/, () => import('./mapa.js').then((m) => m.pantallaMapa(main, { hoy: hoy(), nombreLote })), 'mapa'],
   [/^#\/equipo(?:\?.*)?$/, panelEquipo, 'equipo'],
-  [/^#\/ajustes$/, ajustes, 'ajustes'],
+  [/^#\/ajustes(?:\?.*)?$/, ajustes, 'ajustes'],
+  [/^#\/voz$/, pantallaVoz, 'voz'],
   [/^#\/ingeniero$/, () => registroIngeniero(true), 'ingeniero'],
 ];
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
 function ruta() {
+  detenerDictado(); V.callar();
   if (!S.ingeniero()) { registroIngeniero(false); return; }
   const h = location.hash || '#/';
   for (const [re, fn, nav] of RUTAS) {
@@ -133,6 +136,7 @@ function inicio() {
       <a class="btn" href="#/aplicacion/nueva">💧 Registrar aplicación</a>
       <a class="btn" href="#/seguimiento/nuevo">📝 Seguimiento semanal</a>
       <a class="btn" href="#/rotacion">🔄 Rotación con IA</a>
+      <a class="btn voz-btn" href="#/voz">🎙️ Hablar con la IA</a>
     </div>
     <div class="cifras">
       <div><b>${d.agricultores.length}</b><span>Agricultores</span></div>
@@ -218,9 +222,16 @@ function formAgricultor(id) {
   const a = id ? S.agricultor(id) : null;
   if (id && !a) { location.hash = '#/agricultores'; return; }
   const aj = S.cargar().ajustes;
-  const x = a || { pais: aj.pais, lotes: [{}] };
+  let x = a || { pais: aj.pais, lotes: [{}] };
+  const vz = a ? null : borradorVoz('nuevo_agricultor');
+  if (vz) {
+    const g = vz.r.agricultor || {}, lo = vz.r.lote || {};
+    x = { ...x, nombre: g.nombre || '', cedula: String(g.cedula || '').replace(/\D/g, ''), celular: String(g.celular || '').replace(/[^\d+]/g, ''), ubicacion: g.ubicacion || '', pais: g.pais || x.pais, notas: g.notas || '',
+      lotes: [{ cultivo: CULTIVOS[lo.cultivo] ? lo.cultivo : undefined, nombre: lo.nombre || '', extension: lo.extension ?? '', unidad: lo.unidad || 'ha', variedad: lo.variedad || '' }] };
+  }
   main.innerHTML = `
     <h1>${a ? 'Editar agricultor' : 'Nuevo agricultor'}</h1>
+    ${vz ? AVISO_VOZ : ''}
     <form id="f" class="tarjeta formulario" novalidate>
       <div class="rejilla">
         <label>Nombre completo *<input name="nombre" required value="${esc(x.nombre || '')}" autocomplete="off"></label>
@@ -481,10 +492,22 @@ function formAplicacion(id) {
     area: desde?.area ?? '', aguaHa: desde?.aguaHa || aj.aguaHa || 400, bomba: desde?.bomba || aj.bomba || 20, agua: desde?.agua || '', productos: [{}],
   };
   // Aplicaciones antiguas guardaban solo el agua total
+  const vz = a ? null : borradorVoz('registrar_aplicacion');
+  if (vz) {
+    const ap = vz.r.aplicacion || {};
+    Object.assign(x, { agricultorId: vz.agId || '', loteId: vz.loteId || '', fecha: fechaValida(ap.fecha) || hoy(), notas: ap.notas || '' });
+    if (TIPOS[ap.tipo]) x.tipo = ap.tipo;
+    if (PROBLEMAS[ap.problema]) x.problema = ap.problema;
+    if (FRECUENCIAS[ap.frecuencia]) { x.frecuencia = ap.frecuencia; x.dias = ap.frecuencia === 'personalizada' ? ap.dias || '' : ''; }
+    if (ap.area > 0) x.area = ap.area;
+    if (ap.agua_ha > 0) x.aguaHa = ap.agua_ha;
+    if ((ap.productos || []).length) x.productos = ap.productos.filter((q) => q?.nombre).map(productoDeVoz);
+  }
   if (a && a.aguaHa == null && a.area == null) x.aguaHa = '';
   if (a && a.bomba == null) x.bomba = aj.bomba || 20;
   main.innerHTML = `
     <h1>${a ? 'Aplicación registrada' : 'Registrar aplicación'}</h1>
+    ${vz ? AVISO_VOZ : ''}
     ${a ? `<div class="acciones-rapidas">
       <button class="btn primario" id="receta" type="button">📄 Receta en PDF</button>
       ${S.agricultor(a.agricultorId)?.celular ? `<a class="btn wa" id="wa-receta" target="_blank" rel="noopener" href="#">WhatsApp</a>` : ''}
@@ -658,13 +681,20 @@ function formSeguimiento(id) {
   const s = id ? d.seguimientos.find((x) => x.id === id) : null;
   if (id && !s) { location.hash = '#/'; return; }
   if (!d.agricultores.length) { main.innerHTML = '<h1>Seguimiento semanal</h1><p class="vacio">Primero registre un agricultor. <a href="#/agricultor/nuevo">Nuevo agricultor</a></p>'; return; }
-  const x = s || { agricultorId: p.get('ag') || '', loteId: p.get('lote') || '', fecha: hoy(), estado: 'Bueno' };
+  let x = s || { agricultorId: p.get('ag') || '', loteId: p.get('lote') || '', fecha: hoy(), estado: 'Bueno' };
+  const vz = s ? null : borradorVoz('seguimiento');
+  if (vz) {
+    const g = vz.r.seguimiento || {};
+    x = { ...x, agricultorId: vz.agId || '', loteId: vz.loteId || '', fecha: fechaValida(g.fecha) || hoy(), estado: ['Bueno', 'Regular', 'Malo'].includes(g.estado) ? g.estado : x.estado,
+      etapa: ETAPAS.includes(g.etapa) ? g.etapa : '', problemas: g.problemas || '', incidencia: g.incidencia ?? '', observaciones: g.observaciones || '', recomendaciones: g.recomendaciones || '' };
+  }
   const segId = s?.id || S.uid();
   // Fotos: las ya guardadas (ids) y las nuevas de esta visita (aún sin guardar)
   let fotos = (s?.fotos || []).map((fid) => ({ id: fid, data: null }));
   let diagnostico = s?.diagnostico || null;
   main.innerHTML = `
     <h1>Seguimiento semanal</h1>
+    ${vz ? AVISO_VOZ : ''}
     <p class="muted">Registro de la visita de la semana: estado del cultivo, lo observado y fotos. Queda en el historial semanal del agricultor.</p>
     <form id="f" class="tarjeta formulario" novalidate>
       <div class="rejilla">
@@ -1127,13 +1157,21 @@ function ajustes() {
         <div class="pie-form"><button class="btn primario" id="entrar" type="button">Entrar</button><button class="btn" id="crear" type="button">Crear cuenta</button></div>`}
     </section>
     ${nube.activa && ses ? seccionEquipo() : ''}
-    <section class="tarjeta formulario">
+    <section class="tarjeta formulario" id="sec-gemini">
       <h2>🤖 Inteligencia artificial (Gemini)</h2>
-      <p class="muted">El plan de rotación con IA usa Gemini, de Google. Cree una clave gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (con el plan gratuito hay un límite de consultas por día). La clave se guarda <b>solo en este dispositivo</b> y nunca va en los respaldos ni en la nube.</p>
-      <label>Clave de Gemini<input id="clave" type="password" autocomplete="off" placeholder="AIza..." value="${k ? '••••••••' + esc(k.slice(-4)) : ''}"></label>
+      <p class="estado-ia ${k ? 'ok' : ''}">${k ? '✅ <b>Gemini está conectado</b> en este dispositivo.' : '⚪ <b>Gemini aún no está conectado.</b>'}</p>
+      <p class="muted">Gemini, de Google, entiende lo que usted dice por voz y llena los formularios, responde consultas técnicas, sugiere la rotación de productos y analiza fotos de plagas y enfermedades.</p>
+      ${k ? '' : `<ol class="pasos">
+        <li>Toque <a class="btn chico" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">🔑 Abrir Google AI Studio</a> y entre con su cuenta de Google (la de Gmail).</li>
+        <li>Acepte las condiciones si se lo pide y toque <b>Create API key</b> (Crear clave de API). Si le pide un proyecto, elija el que aparece.</li>
+        <li>Toque el botón de <b>copiar</b> junto a la clave (normalmente empieza con <b>AIza</b>).</li>
+        <li>Vuelva a esta pantalla, toque <b>📋 Pegar</b> y luego <b>Conectar Gemini</b>.</li>
+      </ol>`}
+      <p class="muted">Es gratis, con un límite de consultas por día. La clave se guarda <b>solo en este dispositivo</b> y nunca va en los respaldos ni en la nube. En cada celular se conecta una vez.</p>
+      <label>Clave de Gemini<span class="doble"><input id="clave" type="password" autocomplete="off" spellcheck="false" placeholder="AIza..." value="${k ? '••••••••' + esc(k.slice(-4)) : ''}"><button type="button" class="btn" id="pegar">📋 Pegar</button></span></label>
       <label>Modelo<select id="modelo"><option value="${esc(aj.modeloIA)}">${esc(aj.modeloIA)}</option></select></label>
       <p id="est-ia" class="muted"></p>
-      <div class="pie-form"><button class="btn primario" id="g-clave" type="button">Guardar clave</button>${k ? '<button class="btn" id="probar" type="button">Probar clave y ver modelos</button><button class="btn peligro" id="b-clave" type="button">Quitar clave</button>' : ''}</div>
+      <div class="pie-form"><button class="btn primario" id="g-clave" type="button">${k ? 'Cambiar clave' : 'Conectar Gemini'}</button>${k ? '<button class="btn" id="probar" type="button">Probar conexión y ver modelos</button><a class="btn" href="#/voz">🎙️ Hablar con la IA</a><button class="btn peligro" id="b-clave" type="button">Desconectar</button>' : ''}</div>
     </section>
     <section class="tarjeta formulario">
       <h2>💾 Respaldos</h2>
@@ -1175,8 +1213,29 @@ function ajustes() {
   $('#crear')?.addEventListener('click', acceso(true));
   // IA
   $('#modelo').onchange = (e) => { S.guardarAjustes({ modeloIA: e.target.value }); toast('Modelo guardado', 'ok'); };
-  $('#g-clave').onclick = () => { const v = $('#clave').value.trim(); if (!v || v.startsWith('••')) { toast('Pegue la clave completa'); return; } S.guardarClaveIA(v); toast('Clave guardada en este dispositivo', 'ok'); ajustes(); };
-  $('#b-clave')?.addEventListener('click', () => { S.guardarClaveIA(''); toast('Clave eliminada'); ajustes(); });
+  $('#pegar').onclick = async () => {
+    try { const t = (await navigator.clipboard.readText()).trim(); if (!t) throw new Error(); $('#clave').value = t; $('#clave').type = 'text'; toast('Clave pegada', 'ok'); }
+    catch { $('#clave').value = ''; $('#clave').focus(); toast('Mantenga presionado el campo de la clave y elija «Pegar».'); }
+  };
+  $('#clave').addEventListener('focus', (e) => { if (e.target.value.startsWith('••')) e.target.value = ''; });
+  $('#g-clave').onclick = async () => {
+    const v = $('#clave').value.replace(/\s/g, '');
+    if (!v || v.startsWith('••')) { toast('Pegue la clave completa'); $('#clave').focus(); return; }
+    const btn = $('#g-clave'); btn.disabled = true; $('#est-ia').textContent = '⏳ Conectando con Gemini…';
+    try {
+      const ia = await import('./ia.js');
+      const ms = await ia.modelos(v);
+      S.guardarClaveIA(v);
+      if (ms.length && !ms.some((m) => m.id === aj.modeloIA)) S.guardarAjustes({ modeloIA: (ms.find((m) => /flash/.test(m.id) && !/lite|preview|exp/.test(m.id)) || ms[0]).id });
+      toast('✅ Gemini conectado', 'ok'); ajustes();
+    } catch (er) {
+      const msg = er?.message || String(er);
+      if (/internet/i.test(msg)) { S.guardarClaveIA(v); toast('Clave guardada. Se probará cuando haya internet.'); ajustes(); return; }
+      $('#est-ia').textContent = '⚠️ ' + msg; btn.disabled = false;
+    }
+  };
+  $('#b-clave')?.addEventListener('click', async () => { if (!await confirmar('¿Desconectar Gemini de este dispositivo? Se borra la clave guardada.', 'Desconectar')) return; S.guardarClaveIA(''); toast('Gemini desconectado'); ajustes(); });
+  if (params().has('gemini')) setTimeout(() => { $('#sec-gemini')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
   $('#probar')?.addEventListener('click', async () => {
     $('#est-ia').textContent = 'Probando…';
     try {
@@ -1301,6 +1360,240 @@ function panelEquipo() {
     const nuevo = JSON.stringify(ms);
     if (nuevo !== JSON.stringify(miembros)) { localStorage.setItem(CLAVE_MIEMBROS, nuevo); if (location.hash.startsWith('#/equipo')) panelEquipo(); }
   }).catch(() => { const e = $('#est-eq'); if (e) e.textContent = 'Sin internet: se muestran los últimos datos guardados del equipo.'; });
+}
+
+/* ============================================================ Voz */
+const LANG = () => V.idioma(S.cargar().ajustes.pais);
+const CAMPOS_VOZ = 'textarea, input[type=search], input[name=nombre], input[name=ubicacion], input[name=problemas], input[name=lnombre], input[name=variedad], input[data-voz]';
+/* Agrega el botón 🎤 a los campos de texto de la pantalla. */
+function microfonos(raiz = main) {
+  if (!V.dictadoNativo() && !V.grabacionPosible()) return;
+  raiz.querySelectorAll(CAMPOS_VOZ).forEach((c) => {
+    if (c.dataset.mic || c.type === 'password' || c.hidden || c.dataset.noVoz !== undefined || c.closest('.con-mic')) return;
+    c.dataset.mic = '1';
+    const foco = document.activeElement === c;
+    const w = document.createElement('span');
+    w.className = `con-mic${c.tagName === 'TEXTAREA' ? ' area' : ''}`;
+    c.replaceWith(w); w.append(c);
+    w.insertAdjacentHTML('beforeend', '<button type="button" class="mic" aria-label="Dictar por voz" title="Dictar por voz">🎤</button>');
+    if (foco) c.focus({ preventScroll: true });
+  });
+}
+new MutationObserver(() => microfonos()).observe(main, { childList: true, subtree: true });
+
+let dictado = null; // { boton, parar }
+function detenerDictado() { const d = dictado; dictado = null; d?.parar(); }
+const titulo = (t) => t.replace(/(^|\s)(\p{L})/gu, (m, e, l) => e + l.toUpperCase());
+const avisar = (campo) => { campo.dispatchEvent(new Event('input', { bubbles: true })); campo.dispatchEvent(new Event('change', { bubbles: true })); };
+/* Dictado en un campo. opciones.reemplazar: borra lo que había; opciones.alFinal(texto): al terminar. */
+async function dictarEn(campo, boton, opciones = {}) {
+  if (dictado) { const mismo = dictado.boton === boton; detenerDictado(); if (mismo) return; }
+  const area = campo.tagName === 'TEXTAREA';
+  const reemplazar = opciones.reemplazar ?? !area;
+  const base = reemplazar ? '' : campo.value;
+  const marcar = (estado) => { boton.classList.toggle('activo', estado === 'oyendo'); boton.classList.toggle('pensando', estado === 'pensando'); opciones.alEstado?.(estado); };
+  const poner = (t) => { campo.value = V.unir(base, campo.name === 'nombre' ? titulo(t) : t); avisar(campo); };
+  if (V.dictadoNativo()) {
+    let ultimo = '';
+    marcar('oyendo');
+    const ctl = V.escuchar({
+      lang: LANG(), continuo: opciones.continuo ?? area,
+      alTexto: (fin, parc) => { ultimo = [fin, parc].filter(Boolean).join(' '); poner(ultimo); },
+      alError: (e) => toast(V.mensajeError(e), 'error'),
+      alTerminar: (fin) => { if (dictado?.ctl === ctl) dictado = null; marcar(''); if (fin || ultimo) poner(fin || ultimo); opciones.alFinal?.(campo.value); },
+    });
+    dictado = { boton, ctl, parar: () => ctl.parar() };
+    return;
+  }
+  // Sin dictado en el navegador: se graba y Gemini transcribe.
+  const key = S.claveIA();
+  if (!key) { toast('Este navegador no dicta. Conecte Gemini en Ajustes para transcribir su voz.', 'error'); return; }
+  let rec;
+  try { rec = await V.grabar(); } catch { toast(V.mensajeError('not-allowed'), 'error'); return; }
+  marcar('oyendo'); toast('Grabando… toque otra vez para terminar');
+  dictado = { boton, parar: async () => {
+    marcar('pensando');
+    try {
+      const audio = await rec.parar();
+      const ia = await import('./ia.js');
+      const t = await ia.transcribir({ apiKey: key, modelo: S.cargar().ajustes.modeloIA, audio });
+      if (t) poner(t); else toast('No se entendió el audio. Intente de nuevo.');
+      opciones.alFinal?.(campo.value);
+    } catch (er) { toast(er?.message || 'No se pudo transcribir', 'error'); } finally { marcar(''); }
+  } };
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.con-mic > .mic');
+  if (b) { e.preventDefault(); dictarEn(b.parentElement.querySelector('input, textarea'), b); }
+});
+
+/* Borrador que deja la voz para el formulario siguiente (se usa una sola vez). */
+const CLAVE_BORRADOR = 'agb-voz';
+function borradorVoz(accion) {
+  if (params().get('voz') !== '1') return null;
+  try {
+    const b = JSON.parse(sessionStorage.getItem(CLAVE_BORRADOR) || 'null');
+    sessionStorage.removeItem(CLAVE_BORRADOR);
+    return b?.accion === accion ? b : null;
+  } catch { return null; }
+}
+const AVISO_VOZ = '<div class="alerta voz-aviso">🎙️ Datos llenados por voz con Gemini. <b>Revíselos</b> antes de guardar.</div>';
+const fechaValida = (f) => (/^\d{4}-\d{2}-\d{2}$/.test(f || '') ? f : '');
+const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function agricultorDeVoz(ag = {}) {
+  const lista = S.cargar().agricultores;
+  const ced = String(ag.cedula || '').replace(/\D/g, '');
+  if (ced) { const x = lista.find((a) => String(a.cedula).replace(/\D/g, '') === ced); if (x) return x; }
+  if (!ag.nombre) return null;
+  const n = sinTildes(ag.nombre);
+  return lista.find((a) => sinTildes(a.nombre) === n) || C.buscar(lista, ag.nombre)[0] || parecido(lista, n);
+}
+/* Nombre parecido (errores de dictado: «Peres» por «Pérez», «Quispe» por «Quishpe»). */
+function distancia(a, b) {
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[b.length];
+}
+function parecido(lista, n) {
+  const pal = n.split(/\s+/).filter((w) => w.length > 2);
+  if (!pal.length) return null;
+  let mejor = null, mejorPuntos = Infinity;
+  for (const a of lista) {
+    const suyas = sinTildes(a.nombre).split(/\s+/);
+    let total = 0;
+    for (const w of pal) {
+      const dmin = Math.min(...suyas.map((x) => distancia(w, x)));
+      if (dmin > (w.length <= 5 ? 1 : 2)) { total = Infinity; break; }
+      total += dmin;
+    }
+    if (total < mejorPuntos) { mejor = a; mejorPuntos = total; }
+  }
+  return mejor;
+}
+function loteDeVoz(ag, lote = {}) {
+  const ls = ag?.lotes || [];
+  if (!ls.length) return null;
+  if (lote.nombre) { const x = ls.find((l) => sinTildes(l.nombre) && sinTildes(l.nombre) === sinTildes(lote.nombre)); if (x) return x; }
+  if (lote.cultivo) { const x = ls.find((l) => l.cultivo === lote.cultivo); if (x) return x; }
+  return ls[0];
+}
+function productoDeVoz(p) {
+  const n = sinTildes(p.nombre);
+  const mp = S.misProductos();
+  const propio = mp.find((m) => sinTildes(m.nombre) === n) || mp.find((m) => n && (sinTildes(m.nombre).includes(n) || n.includes(sinTildes(m.nombre))));
+  const mol = !propio && MOLS.flatMap(([, l]) => l).find(([nm]) => sinTildes(nm).split(/[\s/]+/).some((w) => w.length > 4 && n.includes(w)));
+  const ref = propio ? `p:${propio.id}` : mol ? `m:${mol[0]}` : 'x';
+  const dosisN = p.dosis > 0 ? { valor: p.dosis, unidad: A.UNIDADES[p.unidad] ? p.unidad : 'cc', base: A.BASES[p.base] ? p.base : '200L' } : (propio ? datosPropio(ref)?.dosisN || null : null);
+  return { ref, nombre: p.nombre, grupos: [], dosisN, carencia: p.carencia ?? (propio?.carencia ?? null), reingreso: propio?.reingreso ?? null };
+}
+const NOMBRES_PANTALLA = { inicio: ['#/', 'Inicio y agenda'], agricultores: ['#/agricultores', 'Agricultores'], semana: ['#/semana', 'Historial de la semana'], mapa: ['#/mapa', 'Mapa y ruta de visitas'], productos: ['#/productos', 'Mis productos'], rotacion: ['#/rotacion', 'Rotación con IA'], equipo: ['#/equipo', 'Equipo de ingenieros'], ajustes: ['#/ajustes', 'Ajustes'], ingeniero: ['#/ingeniero', 'Registro del ingeniero'] };
+const EJEMPLOS_VOZ = [
+  'Nuevo agricultor Juan Quishpe, cédula 1712345678, celular 0991234567, en Cayambe, tiene 2 hectáreas de papa',
+  'Registrar aplicación a José Pérez en el tomate con Mancozeb 2 kilos por caneca y Cimoxanil 100 gramos por caneca, cada 8 días',
+  'Seguimiento de María Toapanta: estado regular, en floración, trips con 20 por ciento de incidencia, recomendé monitorear con trampas azules',
+  '¿Qué puedo aplicar para el tizón tardío en papa sin repetir estrobilurinas?',
+  'Abrir el mapa de visitas',
+];
+
+function pantallaVoz() {
+  const key = S.claveIA();
+  const puede = V.dictadoNativo() || (V.grabacionPosible() && key);
+  main.innerHTML = `
+    <h1>🎙️ Hablar con AgroControl</h1>
+    <p class="muted">Toque el micrófono y diga lo que necesita. La app escribe lo que usted dice y Gemini lo entiende: llena el formulario para que usted lo revise y lo guarde, o responde su consulta técnica.</p>
+    ${key ? '' : '<div class="alerta media">🤖 Para que Gemini entienda sus pedidos, conéctelo una sola vez: <a href="#/ajustes?gemini">Conectar Gemini paso a paso</a>. Sin Gemini puede dictar y buscar agricultores.</div>'}
+    <section class="tarjeta voz">
+      <button type="button" class="mic-grande" id="hablar" ${puede ? '' : 'disabled'} aria-label="Tocar para hablar"><span aria-hidden="true">🎤</span></button>
+      <p id="voz-estado" class="centro muted">${puede ? 'Toque el micrófono y hable' : 'Este navegador no permite dictar. Escriba su pedido abajo o use Chrome.'}</p>
+      <label class="ancho">Lo que usted dijo (puede corregirlo o escribirlo)<textarea id="voz-texto" rows="4" data-no-voz placeholder="Ej. Registrar aplicación a José Pérez en el tomate con Mancozeb, 2 kilos por caneca, cada 8 días"></textarea></label>
+      <div class="pie-form"><button class="btn primario" id="entender" type="button">✨ Entender con Gemini</button><button class="btn" id="voz-borrar" type="button">Borrar</button></div>
+    </section>
+    <div id="voz-res" aria-live="polite"></div>
+    <details class="mas ejemplos"><summary>💡 Ejemplos de lo que puede decir</summary><ul>${EJEMPLOS_VOZ.map((t) => `<li><button type="button" class="enlace ejemplo">${esc(t)}</button></li>`).join('')}</ul></details>`;
+  const txt = $('#voz-texto'), est = $('#voz-estado'), res = $('#voz-res');
+  const estados = { oyendo: '🔴 Escuchando… hable ahora. Toque otra vez para terminar.', pensando: '⏳ Transcribiendo…', '': puede ? 'Toque el micrófono y hable' : est.textContent };
+  $('#hablar').onclick = () => {
+    res.innerHTML = '';
+    dictarEn(txt, $('#hablar'), { reemplazar: true, continuo: false, alEstado: (e) => { est.textContent = estados[e] ?? ''; }, alFinal: (t) => { if (t.trim()) entender(); } });
+  };
+  $('#voz-borrar').onclick = () => { detenerDictado(); txt.value = ''; res.innerHTML = ''; txt.focus(); };
+  $('#entender').onclick = () => { detenerDictado(); entender(); };
+  main.querySelector('.ejemplos').addEventListener('click', (e) => { const b = e.target.closest('.ejemplo'); if (b) { txt.value = b.textContent; entender(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  res.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ir]');
+    if (b) { sessionStorage.setItem(CLAVE_BORRADOR, b.dataset.borrador || ''); location.hash = b.dataset.ir; }
+    if (e.target.closest('#leer')) V.leer($('#respuesta-ia')?.textContent, LANG()) || toast('Este celular no puede leer en voz alta');
+  });
+
+  async function entender() {
+    const texto = txt.value.trim();
+    if (!texto) { toast('Diga o escriba su pedido'); return; }
+    if (!S.claveIA()) { pintarLocal(texto); return; }
+    const btn = $('#entender'); btn.disabled = true; btn.textContent = 'Pensando…';
+    res.innerHTML = '<p class="cargando">⏳ Gemini está entendiendo su pedido…</p>';
+    const d = S.cargar();
+    const ctx = {
+      hoy: hoy(), dia: new Date(hoy() + 'T12:00').toLocaleDateString('es', { weekday: 'long' }), pais: d.ajustes.pais, ingeniero: S.ingenieroTexto(),
+      agricultores_registrados: d.agricultores.slice(0, 400).map((a) => ({ nombre: a.nombre, cultivos: (a.lotes || []).map((l) => l.nombre ? `${l.cultivo} (${l.nombre})` : l.cultivo) })),
+      mis_productos: S.misProductos().map((m) => m.nombre),
+    };
+    const opciones = { cultivos: Object.keys(CULTIVOS), tipos: Object.keys(TIPOS), problemas: Object.keys(PROBLEMAS), frecuencias: Object.keys(FRECUENCIAS), unidades: Object.keys(A.UNIDADES), bases: Object.keys(A.BASES), etapas: ETAPAS };
+    try {
+      const ia = await import('./ia.js');
+      pintarPedido(await ia.interpretar({ apiKey: S.claveIA(), modelo: d.ajustes.modeloIA, texto, ctx, opciones }));
+    } catch (er) {
+      res.innerHTML = `<div class="alerta alta">${esc(er?.message || 'No se pudo consultar a Gemini (¿sin internet?).')}</div>`;
+    } finally { btn.disabled = false; btn.textContent = '✨ Entender con Gemini'; }
+  }
+  function pintarLocal(texto) {
+    const r = C.buscar(S.cargar().agricultores, texto).slice(0, 6);
+    res.innerHTML = `<div class="alerta media">Sin Gemini la app no puede entender pedidos. <a href="#/ajustes?gemini">Conecte Gemini</a> para llenar formularios por voz.</div>
+      ${r.length ? `<h2>Agricultores que coinciden</h2><div class="resultados">${r.map(filaAgricultor).join('')}</div>` : ''}`;
+  }
+  function boton(texto, ir, borrador, cls = 'btn primario') {
+    return `<button type="button" class="${cls}" data-ir="${esc(ir)}" data-borrador="${esc(borrador ? JSON.stringify(borrador) : '')}">${texto}</button>`;
+  }
+  function pintarPedido(r) {
+    const faltan = (r.faltan || []).filter(Boolean);
+    const cab = `<p class="entendido">✅ <b>Entendí:</b> ${esc(r.entendido || '—')}</p>`;
+    const pieFaltan = faltan.length ? `<p class="muted">Falta: ${esc(faltan.join(', '))}. Puede completarlo en el formulario.</p>` : '';
+    const fila = (k, v) => (v || v === 0 ? `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
+    const ag = r.agricultor || {}, lo = r.lote || {}, ap = r.aplicacion || {}, sg = r.seguimiento || {};
+    const existente = agricultorDeVoz(ag);
+    let html = '';
+    if (r.accion === 'nuevo_agricultor') {
+      html = `${cab}<div class="tarjeta datos">${fila('Nombre', ag.nombre)}${fila('Cédula', ag.cedula)}${fila('Celular', ag.celular)}${fila('Ubicación', ag.ubicacion)}${fila('Cultivo', lo.cultivo)}${fila('Extensión', lo.extension ? `${lo.extension} ${lo.unidad || 'ha'}` : '')}</div>${pieFaltan}
+        ${existente && ag.cedula && String(existente.cedula).replace(/\D/g, '') === String(ag.cedula).replace(/\D/g, '') ? `<div class="alerta media">Ya existe un agricultor con esa cédula: <a href="#/agricultor/${existente.id}">${esc(existente.nombre)}</a>.</div>` : ''}
+        <div class="pie-form">${boton('📝 Abrir el formulario lleno', '#/agricultor/nuevo?voz=1', { accion: 'nuevo_agricultor', r })}</div>`;
+    } else if (r.accion === 'registrar_aplicacion' || r.accion === 'seguimiento') {
+      const apl = r.accion === 'registrar_aplicacion';
+      const l = existente ? loteDeVoz(existente, lo) : null;
+      const prods = (ap.productos || []).map((p) => `${p.nombre}${p.dosis ? ` ${p.dosis} ${p.unidad || ''} ${A.BASES[p.base] || ''}` : ''}`).join(' + ');
+      const detalle = apl
+        ? `${fila('Fecha', ap.fecha && C.fechaLarga(ap.fecha))}${fila('Tipo', TIPOS[ap.tipo]?.split(' (')[0])}${fila('Problema', PROBLEMAS[ap.problema])}${fila('Productos', prods)}${fila('Frecuencia', ap.frecuencia === 'personalizada' && ap.dias ? `cada ${ap.dias} días` : FRECUENCIAS[ap.frecuencia]?.t)}${fila('Área', ap.area ? `${ap.area} ha` : '')}`
+        : `${fila('Fecha', sg.fecha && C.fechaLarga(sg.fecha))}${fila('Estado', sg.estado)}${fila('Etapa', sg.etapa)}${fila('Observado', sg.problemas)}${fila('Incidencia', sg.incidencia != null ? `${sg.incidencia} %` : '')}${fila('Observaciones', sg.observaciones)}${fila('Recomendaciones', sg.recomendaciones)}`;
+      html = `${cab}<div class="tarjeta datos">${fila('Agricultor', existente ? existente.nombre : ag.nombre)}${fila('Cultivo', l ? nombreLote(l) : lo.cultivo)}${detalle}</div>${pieFaltan}`;
+      if (existente) html += `<div class="pie-form">${boton('📝 Abrir el formulario lleno', apl ? '#/aplicacion/nueva?voz=1' : '#/seguimiento/nuevo?voz=1', { accion: r.accion, r, agId: existente.id, loteId: l?.id || '' })}</div>`;
+      else html += `<div class="alerta media">No encontré a «${esc(ag.nombre || 'ese agricultor')}» entre sus agricultores.</div><div class="pie-form">${boton('＋ Registrarlo primero', '#/agricultor/nuevo?voz=1', { accion: 'nuevo_agricultor', r })}${boton('Abrir el formulario sin agricultor', apl ? '#/aplicacion/nueva?voz=1' : '#/seguimiento/nuevo?voz=1', { accion: r.accion, r, agId: '', loteId: '' }, 'btn')}</div>`;
+    } else if (r.accion === 'buscar_agricultor') {
+      const q = r.busqueda || ag.nombre || ag.cedula || '';
+      const lista = C.buscar(S.cargar().agricultores, q).slice(0, 8);
+      html = `${cab}${lista.length ? `<div class="resultados">${lista.map(filaAgricultor).join('')}</div>` : `<p class="vacio">Ningún agricultor coincide con «${esc(q)}».</p>`}`;
+    } else if (r.accion === 'abrir_pantalla' && NOMBRES_PANTALLA[r.pantalla]) {
+      const [ir, nom] = NOMBRES_PANTALLA[r.pantalla];
+      html = `${cab}<div class="pie-form">${boton(`Ir a ${esc(nom)}`, ir, null)}</div>`;
+    } else if (r.accion === 'pregunta' && r.respuesta) {
+      html = `<div class="tarjeta respuesta-ia"><h2>🤖 Respuesta de Gemini</h2><div id="respuesta-ia">${esc(r.respuesta).split(/\n+/).map((p) => `<p>${p}</p>`).join('')}</div>
+        <p class="nota">Respuesta generada por IA: confírmela con la etiqueta del producto y su criterio técnico.</p>
+        ${V.lecturaPosible() ? '<div class="pie-form"><button type="button" class="btn" id="leer">🔊 Escuchar respuesta</button></div>' : ''}</div>`;
+    } else {
+      html = `<div class="alerta media">No entendí bien el pedido. Dígalo de nuevo, por ejemplo: «Registrar aplicación a José Pérez con Mancozeb 2 kilos por caneca».</div>`;
+    }
+    res.innerHTML = html;
+  }
 }
 
 /* ============================================================ Instalar como app */
