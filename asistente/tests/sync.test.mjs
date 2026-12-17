@@ -51,11 +51,11 @@ test('guarda sin internet, marca pendientes y los sube al sincronizar', async ()
 
   // Otro dispositivo crea un registro y borra el producto: llegan aquí
   srv.cambiarRemoto({ id: 'b2', coleccion: 'agricultores', datos: { nombre: 'María', cedula: '2', lotes: [] }, borrado: false });
-  const idProd = S.misProductos()[0].id;
+  const idProd = S.productosGuardados()[0].id;
   srv.cambiarRemoto({ id: idProd, coleccion: 'productos', datos: {}, borrado: true });
   assert.equal(await nube.sincronizar(), true);
   assert.ok(S.agricultor('b2'));
-  assert.equal(S.misProductos().length, 0);
+  assert.equal(S.productosGuardados().length, 0);
 
   // Un cambio local pendiente no se pisa con lo que viene de la nube
   S.guardarAgricultor({ id: 'b2', nombre: 'María Gómez' });
